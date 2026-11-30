@@ -25,6 +25,7 @@ specifications/GermanProtocol/MCGermanCMPWithMutex.cfg  # success 1107 0.0s
 specifications/GermanProtocol/MCGermanControl.cfg  # success 735 0.0s
 specifications/GermanProtocol/MCGermanData.cfg  # success 852 0.0s
 specifications/KeyValueStore/MCKVSSafetySmall.cfg  # success 19.6s
+specifications/KeyValueStore/MCKVsnap.cfg  # success 1.3s CommunityModules
 specifications/LearnProofs/MCFindHighest.cfg  # success 742 0.0s
 specifications/LeastCircularSubstring/MCLeastCircularSubstringMedium.cfg  # success 0.7s
 specifications/LeastCircularSubstring/MCLeastCircularSubstringSmall.cfg  # success 8554 0.0s
@@ -81,6 +82,7 @@ specifications/StaleViewShrink/StaleShrinkV6Wait2x.cfg  # success 43348 0.1s
 specifications/Stones/Stones.cfg  # success 0.0s
 specifications/TeachingConcurrency/Simple.cfg  # success 723 0.0s
 specifications/TeachingConcurrency/SimpleRegular.cfg  # success 277726 1.0s
+specifications/TransitiveClosure/TransitiveClosure.cfg  # success 0 0.8s
 specifications/TwoPhase/MCTwoPhase.cfg  # success 4 0.0s
 specifications/acp/ACP_NB_TLC.cfg  # success 4284 0.1s
 specifications/acp/ACP_NB_WRONG_TLC.cfg  # safety failure 0.0s
@@ -102,6 +104,7 @@ specifications/dijkstra-mutex/DijkstraMutex.toolbox/LSpec-model/MC.cfg  # succes
 specifications/echo/MCEcho.cfg  # success 75 0.1s
 specifications/ewd426/TokenRing.cfg  # success 46656 0.2s
 specifications/ewd998/EWD998PCal.cfg  # success 321370 6.8s CommunityModules
+specifications/ewd998/EWD998Small.cfg  # success 4.0s CommunityModules
 specifications/glowingRaccoon/clean.cfg  # success 63 0.0s
 specifications/glowingRaccoon/stages.cfg  # success 83 0.0s
 specifications/lamport_mutex/MCLamportMutex.cfg  # success 724274 2.9s

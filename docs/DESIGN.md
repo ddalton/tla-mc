@@ -19,8 +19,9 @@ run the way the gates run it.
 ## What it supports
 
 TLA+ expressions (sets, functions, records, sequences, EXCEPT with `@`,
-CHOOSE, CASE, lazy LET, LET RECURSIVE, top-level RECURSIVE, LAMBDA in
-SelectSeq, `:>`/`@@`, `Permutations`), `Init`/`Next` or `SPECIFICATION`
+CHOOSE, CASE, lazy LET, LET RECURSIVE (which sees the LET operators and
+operator arguments around it, as CommunityModules' folds need), top-level
+RECURSIVE, LAMBDA in SelectSeq, `:>`/`@@`, `Permutations`), `Init`/`Next` or `SPECIFICATION`
 (temporal conjuncts are skipped when extracting Init and Next), INVARIANT,
 CONSTRAINT, CHECK_DEADLOCK, SYMMETRY, VIEW, EXTENDS of sibling modules,
 counterexample traces, a disk-backed queue, and checkpoint/`-recover`.
