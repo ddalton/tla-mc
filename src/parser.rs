@@ -36,7 +36,7 @@ fn infix(op: &str) -> Option<(u8, bool)> {
         "^" => (14, true),
         // user-definable (TLA+'s precedences)
         "\\prec" | "\\preceq" | "\\succ" | "\\succeq" | "\\ll" | "\\gg" | "\\sqsubset" | "\\sqsubseteq"
-        | "\\sqsupset" | "\\sqsupseteq" | "\\sim" | "\\simeq" | "\\approx" | "\\cong" | "\\doteq" => (5, false),
+        | "\\sqsupset" | "\\sqsupseteq" | "\\sim" | "\\simeq" | "\\approx" | "\\cong" | "\\doteq" | ":=" | "::=" => (5, false),
         "##" | "$$" | "\\uplus" | "\\sqcap" | "\\sqcup" => (9, false),
         "++" | "\\oplus" | "%%" => (10, false),
         "\\ominus" => (11, false),
