@@ -1030,6 +1030,14 @@ impl Compiler {
             Ast::Bin("\\in", l, r) if self.var_of(l, sc, init).is_some() => {
                 Act::AssignIn(self.var_of(l, sc, init).unwrap(), self.expr(r, sc, init)?)
             }
+            // a user-defined infix operator (Apalache's `x' := e`), as in expr
+            Ast::Bin(op, l, r) if bin(op).is_none() && Self::lookup(sc, op).is_none() && self.defs.contains_key(*op) => {
+                let a = match self.eq_alias(op) {
+                    true => Ast::Bin("=", l.clone(), r.clone()),
+                    false => Ast::Apply(op.to_string(), vec![(**l).clone(), (**r).clone()]),
+                };
+                return self.act(&a, sc, init);
+            }
             Ast::Unchanged(x) if !init => {
                 let mut vs = Vec::new();
                 self.unchanged_vars(x, &mut vs)?;
@@ -1121,6 +1129,15 @@ impl Compiler {
             }
         }
         Ok(slots.into())
+    }
+
+    /// Is the infix operator `op` defined as `a op b == a = b` (Apalache's
+    /// `:=`)? Then it compiles as `=` itself, with no binding per use.
+    fn eq_alias(&self, op: &str) -> bool {
+        self.defs.get(op).is_some_and(|d| {
+            matches!(&d.body, Ast::Bin("=", l, r)
+                if matches!((&**l, &**r), (Ast::Ident(a), Ast::Ident(b)) if d.params == [a.clone(), b.clone()]))
+        })
     }
 
     fn mentions(a: &Ast, name: &str) -> bool {
@@ -1336,6 +1353,9 @@ impl Compiler {
             }
             // a user-defined infix operator (`a \prec b == ...`)
             Ast::Bin(op, l, r) if bin(op).is_none() && (self.defs.contains_key(*op) || Self::lookup(sc, op).is_some()) => {
+                if Self::lookup(sc, op).is_none() && self.eq_alias(op) {
+                    return self.expr(&Ast::Bin("=", l.clone(), r.clone()), sc, init);
+                }
                 return self.expr(&Ast::Apply(op.to_string(), vec![(**l).clone(), (**r).clone()]), sc, init);
             }
             Ast::Bin(op, l, r) => {
