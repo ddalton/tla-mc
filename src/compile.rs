@@ -1150,26 +1150,19 @@ impl Compiler {
 
     /// LET RECURSIVE: compile the operator as its own frame. It cannot be
     /// inlined (its depth is decided at run time), and a frame cannot see
-    /// the caller's slots, so the locals it reads become leading arguments.
+    /// the caller's slots, so the locals it reads, directly or through the
+    /// LET operators and operator arguments it calls, become leading
+    /// arguments (`port`).
     fn lift(&mut self, d: &Rc<Def>, sc: &[Entry], init: bool) -> R<Entry> {
-        let mut captured: Vec<Capture> = Vec::new();
-        for e in sc.iter().rev() {
-            let (n, slot, lazy) = match e {
-                Entry::Local(n, s) => (n, *s, None),
-                Entry::Lazy(n, s, id) => (n, *s, Some(*id)),
-                _ => continue,
-            };
-            if !d.params.contains(n) && Self::mentions(&d.body, n) && !captured.iter().any(|c| &c.name == n) {
-                captured.push(Capture { name: n.clone(), slot, lazy });
-            }
-        }
         let idx = self.ops.len() as u32;
         self.ops.push(None);
         let saved = self.next_slot;
         self.next_slot = 0;
+        let mut caps: Vec<(Capture, u32)> = Vec::new();
+        let mut inner = self.port(sc, &Self::free_names(d, sc), &mut caps);
+        let captured: Vec<Capture> = caps.iter().map(|(c, _)| c.clone()).collect();
         let inner_caps: Vec<Capture> =
-            captured.iter().map(|c| Capture { name: c.name.clone(), slot: self.slot(), lazy: None }).collect();
-        let mut inner: Vec<Entry> = inner_caps.iter().map(|c| Entry::Local(c.name.clone(), c.slot)).collect();
+            caps.iter().map(|(c, s)| Capture { name: c.name.clone(), slot: *s, lazy: None }).collect();
         let inner_caps_len = inner_caps.len();
         inner.push(Entry::Lifted(d.clone(), idx, inner_caps));
         for p in &d.params {
@@ -1182,6 +1175,87 @@ impl Compiler {
         self.next_slot = saved;
         self.ops[idx as usize] = Some(Op { name: format!("{}#let", d.name), nparams, frame, body: body?, cached: None });
         Ok(Entry::Lifted(d.clone(), idx, captured))
+    }
+
+    /// The scope a lifted frame sees: for each of `names` bound in `sc`, an
+    /// entry meaning the same inside the frame. A local becomes a slot of
+    /// the frame, read in the caller and passed in (`caps`: the caller's
+    /// capture and its slot in the frame, one per caller slot); a LET
+    /// operator or an operator argument, a closure over the scope its own
+    /// body needs, ported the same way; a lifted operator, the same op with
+    /// its captures read from the frame. Innermost first, as `lookup` finds
+    /// them.
+    fn port(&mut self, sc: &[Entry], names: &[String], caps: &mut Vec<(Capture, u32)>) -> Vec<Entry> {
+        let mut out = Vec::new();
+        let mut seen: Vec<&str> = Vec::new();
+        for e in sc.iter().rev() {
+            let n = match e {
+                Entry::Local(n, _) | Entry::Lazy(n, _, _) => n.as_str(),
+                Entry::LetOp(d, _) | Entry::Lifted(d, _, _) | Entry::Closure(d, _) => d.name.as_str(),
+            };
+            if seen.contains(&n) || !names.iter().any(|x| x == n) {
+                continue;
+            }
+            seen.push(n);
+            out.push(match e {
+                Entry::Local(n, s) => Entry::Local(n.clone(), self.capture(n, *s, None, caps)),
+                Entry::Lazy(n, s, id) => Entry::Local(n.clone(), self.capture(n, *s, Some(*id), caps)),
+                Entry::LetOp(d, len) => Entry::Closure(d.clone(), self.port(&sc[..*len], &Self::free_names(d, &sc[..*len]), caps)),
+                Entry::Closure(d, cap) => Entry::Closure(d.clone(), self.port(cap, &Self::free_names(d, cap), caps)),
+                Entry::Lifted(d, idx, cs) => {
+                    let cs = cs
+                        .iter()
+                        .map(|c| Capture { name: c.name.clone(), slot: self.capture(&c.name, c.slot, c.lazy, caps), lazy: None })
+                        .collect();
+                    Entry::Lifted(d.clone(), *idx, cs)
+                }
+            });
+        }
+        out
+    }
+
+    /// The frame slot for the caller's `slot`, captured on first use.
+    fn capture(&mut self, name: &str, slot: u32, lazy: Option<u32>, caps: &mut Vec<(Capture, u32)>) -> u32 {
+        if let Some((_, s)) = caps.iter().find(|(c, _)| c.slot == slot) {
+            return *s;
+        }
+        let s = self.slot();
+        caps.push((Capture { name: name.to_string(), slot, lazy }, s));
+        s
+    }
+
+    /// The names `d`'s body may resolve in `sc`, its enclosing scope: every
+    /// name it mentions but its parameters, and `@`. Its own name too: an
+    /// operator argument is named after the parameter it is bound to, and
+    /// its body may call the caller's operator of that name (`FoldLeft`
+    /// passes `LAMBDA x, y : op(y, x)` for a parameter `op`). In an
+    /// application `f[a]` of a recursive function defined in a LET, `f!app`
+    /// instead of `f`: the application calls it (`expr`), and `f` itself,
+    /// read, would build the whole function.
+    fn free_names(d: &Def, sc: &[Entry]) -> Vec<String> {
+        fn walk(a: &Ast, sc: &[Entry], out: &mut Vec<String>) {
+            match a {
+                Ast::Ident(n) | Ast::Apply(n, _) => out.push(n.clone()),
+                Ast::Bin(op, _, _) => out.push(op.to_string()),
+                Ast::At => out.push("@".into()),
+                Ast::App(f, args) => {
+                    if let Ast::Ident(n) = &**f {
+                        let app = format!("{n}!app");
+                        if Compiler::lookup(sc, &app).is_some() {
+                            out.push(app);
+                            args.iter().for_each(|x| walk(x, sc, out));
+                            return;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            children(a).into_iter().for_each(|x| walk(x, sc, out));
+        }
+        let mut out = Vec::new();
+        walk(&d.body, sc, &mut out);
+        out.retain(|n| !d.params.contains(n));
+        out
     }
 
     fn call_lifted(&mut self, idx: u32, caps: &[Capture], args: &[Ast], sc: &mut Vec<Entry>, init: bool) -> R<Expr> {
