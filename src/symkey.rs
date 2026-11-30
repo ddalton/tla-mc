@@ -19,7 +19,7 @@
 //! for the whole run.
 
 use crate::compile::visit;
-use crate::eval::{Bin, Bufs, Engine, Expr, Program};
+use crate::eval::{Bin, Bufs, Engine, Expr, FoldKind, Program};
 use crate::value::{combine, var_hash, Value, R};
 use std::cmp::Ordering;
 
@@ -73,6 +73,8 @@ pub struct Scratch {
 fn equivariant(p: &Program, e: &Expr, seen_ops: &mut [u8]) -> bool {
     let ok = match e {
         Expr::Choose(..) | Expr::Primed(_) | Expr::Enabled(_) => false,
+        // a set's elements in their order, as CHOOSE takes them
+        Expr::Fold(f) if f.kind == FoldKind::Set => false,
         Expr::Bin(Bin::Lt | Bin::Le | Bin::Gt | Bin::Ge, ..) => true, // integers only
         Expr::Const(v) => p.symmetry.iter().all(|q| !v.moves(q)),
         Expr::Call(op, _) => {

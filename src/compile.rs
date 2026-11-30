@@ -46,6 +46,10 @@ pub struct Compiler {
     /// the operator whose body is being compiled (a folded constant call
     /// must not fold into itself)
     compiling: String,
+    /// Apalache's folds, by the name they have here (`A!ApaFoldSet` through
+    /// `A == INSTANCE Apalache`): compiled as `Expr::Fold`, not from their
+    /// TLA+ definitions, which recurse with an operator argument
+    folds: HashMap<String, (FoldKind, Rc<Def>)>,
     defs: HashMap<String, Rc<Def>>,
     vars: HashMap<String, u32>,
     var_names: Vec<String>,
@@ -288,6 +292,7 @@ impl Compiler {
             priming: false,
             compiling: String::new(),
             memo_slots: HashMap::new(),
+            folds: HashMap::new(),
         };
         for n in intern_order {
             c.intern(n);
@@ -300,6 +305,15 @@ impl Compiler {
             }
             for d in &m.defs {
                 c.defs.insert(d.name.clone(), d.clone());
+                let origin = match m.origins.get(&d.name) {
+                    Some((module, name)) => (module.as_str(), name.as_str()),
+                    None => (m.name.as_str(), d.name.as_str()),
+                };
+                if let ("Apalache", name) = origin {
+                    if let Some(k) = FoldKind::of(name).filter(|_| d.params.len() == 3 && d.op_arity.first() == Some(&2)) {
+                        c.folds.insert(d.name.clone(), (k, d.clone()));
+                    }
+                }
             }
             declared.extend(m.constants.iter().cloned());
         }
@@ -1077,6 +1091,8 @@ impl Compiler {
                 let to = self.subst[n].clone();
                 return self.act(&Ast::Apply(to, args.clone()), sc, init);
             }
+            // a fold reading a variable Init assigns: a guard, not inlined
+            Ast::Apply(n, args) if self.fold_of(n, args, sc).is_some() => Act::Guard(self.expr(a, sc, init)?),
             Ast::Ident(name) | Ast::Apply(name, _) => {
                 let args: &[Ast] = match a {
                     Ast::Apply(_, args) => args,
@@ -1258,6 +1274,39 @@ impl Compiler {
         out
     }
 
+    /// Is `n(args)` one of Apalache's folds (and not a name in scope or a
+    /// cfg override)?
+    fn fold_of(&self, n: &str, args: &[Ast], sc: &[Entry]) -> Option<FoldKind> {
+        let (k, d) = self.folds.get(n)?;
+        let here = Self::lookup(sc, n).is_none() && !self.subst.contains_key(n);
+        (here && args.len() == 3 && self.defs.get(n).is_some_and(|x| Rc::ptr_eq(x, d))).then_some(*k)
+    }
+
+    /// `ApaFoldSet(Op, v, S)`, `ApaFoldSeqLeft(Op, v, seq)`, `Repeat(F, N, x)`:
+    /// a loop, with the operator argument inlined over two slots, the value
+    /// so far and the element.
+    fn fold(&mut self, n: &str, kind: FoldKind, args: &[Ast], sc: &mut Vec<Entry>, init: bool) -> R<Expr> {
+        let (start, over) = if kind == FoldKind::Repeat { (&args[2], &args[1]) } else { (&args[1], &args[2]) };
+        let start = self.expr(start, sc, init)?;
+        let over = self.expr(over, sc, init)?;
+        let (acc, elem) = (self.slot(), self.slot());
+        let (names, body) = match &args[0] {
+            Ast::Lambda(ps, body) if ps.len() == 2 => ((ps[0].clone(), ps[1].clone()), (**body).clone()),
+            Ast::Ident(op) => {
+                let (a, x) = ("$acc".to_string(), "$elem".to_string());
+                let body = Ast::Apply(op.clone(), vec![Ast::Ident(a.clone()), Ast::Ident(x.clone())]);
+                ((a, x), body)
+            }
+            _ => return Err(format!("{n} wants an operator of two parameters or a LAMBDA")),
+        };
+        let len = sc.len();
+        sc.push(Entry::Local(names.0, acc));
+        sc.push(Entry::Local(names.1, elem));
+        let body = self.expr(&body, sc, init);
+        sc.truncate(len);
+        Ok(Expr::Fold(Box::new(Fold { kind, init: start, over, acc, elem, body: body? })))
+    }
+
     fn call_lifted(&mut self, idx: u32, caps: &[Capture], args: &[Ast], sc: &mut Vec<Entry>, init: bool) -> R<Expr> {
         let mut es: Vec<Expr> = caps.iter().map(Capture::read).collect();
         for a in args {
@@ -1322,6 +1371,9 @@ impl Compiler {
                 return self.expr(&Ast::Apply(to, args.clone()), sc, init);
             }
             Ast::Apply(n, args) => {
+                if let Some(k) = self.fold_of(n, args, sc) {
+                    return self.fold(n, k, args, sc, init);
+                }
                 if let Some(Entry::Lifted(_, idx, caps)) = Self::lookup(sc, n).cloned() {
                     self.call_lifted(idx, &caps, args, sc, init)?
                 } else if let Some(Entry::LetOp(d, len)) = Self::lookup(sc, n).cloned() {
@@ -1730,6 +1782,11 @@ pub fn visit(e: &Expr, f: &mut dyn FnMut(&Expr)) {
         Expr::SelectSeq(a, _, b) => {
             f(a);
             f(b)
+        }
+        Expr::Fold(x) => {
+            f(&x.init);
+            f(&x.over);
+            f(&x.body)
         }
         Expr::Call(_, v) | Expr::And(v) | Expr::Or(v) | Expr::SetEnum(v) | Expr::Product(v) | Expr::Tuple(v)
         | Expr::Builtin(_, v) => v.iter().for_each(f),

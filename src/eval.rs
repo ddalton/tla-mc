@@ -31,6 +31,8 @@ pub enum Expr {
     Lazy(Box<[(u32, u32)]>, Box<Expr>),
     LetRef(u32, u32),
     SelectSeq(Box<Expr>, u32, Box<Expr>),
+    /// Apalache's `ApaFoldSet`, `ApaFoldSeqLeft` and `Repeat`, as a loop
+    Fold(Box<Fold>),
     /// `ENABLED A`: A has a successor from the current state
     Enabled(Box<Act>),
     Quant(bool, Box<[Bound]>, Box<Expr>),
@@ -51,6 +53,77 @@ pub enum Expr {
     Bin(Bin, Box<Expr>, Box<Expr>),
     Un(Un, Box<Expr>),
     Builtin(Bi, Box<[Expr]>),
+}
+
+/// A fold: from `init`, `body` (the operator argument, inlined) gives the
+/// next value from the value so far in slot `acc` and an element in slot
+/// `elem`. A set's elements in their order, the order in which Apalache's
+/// own definition takes them (`CHOOSE x \in S : TRUE`, then `S \ {x}`);
+/// a sequence's from the head; `Repeat(F, N, x)`'s 1..N.
+pub struct Fold {
+    pub kind: FoldKind,
+    pub init: Expr,
+    /// the set, the sequence, or N
+    pub over: Expr,
+    pub acc: u32,
+    pub elem: u32,
+    pub body: Expr,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FoldKind {
+    Set,
+    Seq,
+    Repeat,
+}
+
+impl FoldKind {
+    /// The operator, when `name` is one of Apalache's folds.
+    pub fn of(name: &str) -> Option<FoldKind> {
+        Some(match name {
+            "ApaFoldSet" => FoldKind::Set,
+            "ApaFoldSeqLeft" => FoldKind::Seq,
+            "Repeat" => FoldKind::Repeat,
+            _ => return None,
+        })
+    }
+}
+
+/// What a fold iterates: the elements, or Repeat's 1..N.
+pub enum FoldOver {
+    Elems(Arc<[Value]>),
+    Count(i64),
+}
+
+impl FoldOver {
+    pub fn of(kind: FoldKind, v: Value) -> R<FoldOver> {
+        Ok(match kind {
+            FoldKind::Set => FoldOver::Elems(v.elems()?),
+            FoldKind::Seq => match v {
+                Value::Seq(xs) => FoldOver::Elems(xs),
+                v => return Err(format!("ApaFoldSeqLeft of a non-sequence {v}")),
+            },
+            FoldKind::Repeat => FoldOver::Count(v.as_int()?),
+        })
+    }
+
+    /// Runs `step(acc, elem)` over the elements from `init`.
+    pub fn run(&self, init: Value, mut step: impl FnMut(Value, Value) -> R<Value>) -> R<Value> {
+        let mut acc = init;
+        match self {
+            FoldOver::Elems(xs) => {
+                for x in xs.iter() {
+                    acc = step(acc, x.clone())?;
+                }
+            }
+            FoldOver::Count(n) => {
+                for i in 1..=*n {
+                    acc = step(acc, Value::Int(i))?;
+                }
+            }
+        }
+        Ok(acc)
+    }
 }
 
 pub struct Update {
@@ -548,6 +621,15 @@ impl Program {
                     }
                 }
                 Value::Seq(out.into())
+            }
+            Expr::Fold(f) => {
+                let init = self.eval(&f.init, cx)?;
+                let over = FoldOver::of(f.kind, self.eval(&f.over, cx)?)?;
+                over.run(init, |acc, x| {
+                    cx.set(f.acc, acc);
+                    cx.set(f.elem, x);
+                    self.eval(&f.body, cx)
+                })?
             }
             Expr::Choose(b, p) => {
                 let set = self.eval(&b.set, cx)?.elems()?;

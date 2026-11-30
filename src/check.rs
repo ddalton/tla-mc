@@ -133,6 +133,7 @@ fn reads(p: &Program, e: &Expr, out: &mut [bool], ops: &mut [bool], lets: &mut [
         Expr::Let(defs, body) => defs.iter().all(|(_, d)| r(d)) && r(body),
         Expr::Quant(_, bs, body) | Expr::SetMap(bs, body) | Expr::FuncCons(bs, body) => bs.iter().all(|b| r(&b.set)) && r(body),
         Expr::Choose(b, body) | Expr::SetFilter(b, body) => r(&b.set) && r(body),
+        Expr::Fold(f) => r(&f.init) && r(&f.over) && r(&f.body),
         Expr::Record(fs) | Expr::RecSet(fs) => fs.iter().all(|(_, x)| r(x)),
         Expr::Except(base, ups) => {
             r(base)
