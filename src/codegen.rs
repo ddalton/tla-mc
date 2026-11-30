@@ -139,6 +139,11 @@ fn walk_expr<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Value)) {
             walk_expr(a, f);
             walk_expr(b, f)
         }
+        Expr::Fold(x) => {
+            walk_expr(&x.init, f);
+            walk_expr(&x.over, f);
+            walk_expr(&x.body, f)
+        }
         Expr::If(a, b, c) => {
             walk_expr(a, f);
             walk_expr(b, f);
@@ -470,6 +475,29 @@ impl Gen<'_> {
                     "{{ let Value::Seq(q{n}) = {seq} else {{ return Err(\"SelectSeq of a non-sequence\".into()) }}; \
                      let mut o{n} = Vec::with_capacity(q{n}.len()); \
                      for s{slot} in q{n}.iter() {{ if {pred} {{ o{n}.push(s{slot}.clone()); }} }} Value::Seq(o{n}.into()) }}"
+                )
+            }
+            Expr::Fold(f) => {
+                let n = self.fresh();
+                let init = self.val(&f.init);
+                let (acc, elem) = (f.acc, f.elem);
+                // the elements, bound to x{n} (&Value) by `head`
+                let head = match f.kind {
+                    FoldKind::Set => format!("let q{n} = {}; for x{n} in q{n}.iter() {{", self.elems(&f.over)),
+                    FoldKind::Seq => format!(
+                        "let Value::Seq(q{n}) = {} else {{ return Err(\"ApaFoldSeqLeft of a non-sequence\".into()) }}; \
+                         for x{n} in q{n}.iter() {{",
+                        self.val(&f.over)
+                    ),
+                    FoldKind::Repeat => format!(
+                        "let c{n} = ({}).as_int()?; for i{n} in 1..=c{n} {{ let o{n} = Value::Int(i{n}); let x{n}: &Value = &o{n};",
+                        self.arg(&f.over)
+                    ),
+                };
+                let body = self.val(&f.body);
+                format!(
+                    "{{ let mut a{n}: Value = {init}; {head} let s{elem}: &Value = x{n}; let s{acc}: &Value = &a{n}; \
+                     let v{n}: Value = {body}; a{n} = v{n}; }} a{n} }}"
                 )
             }
             Expr::Choose(b, p) => {

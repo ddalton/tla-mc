@@ -448,6 +448,17 @@ impl C<'_> {
                     Ok(Value::Seq(out.into()))
                 })
             }
+            Expr::Fold(f) => {
+                let (kind, init, over, acc, elem, body) = (f.kind, self.val(&f.init), self.val(&f.over), f.acc, f.elem, self.val(&f.body));
+                Box::new(move |cx| {
+                    let start = init(cx)?;
+                    FoldOver::of(kind, over(cx)?)?.run(start, |a, x| {
+                        cx.set(acc, a);
+                        cx.set(elem, x);
+                        body(cx)
+                    })
+                })
+            }
             Expr::Choose(b, p) => {
                 let b = CBound { slots: b.slots.clone(), tuple: b.tuple, set: self.val(&b.set) };
                 let p = self.boolean(p);

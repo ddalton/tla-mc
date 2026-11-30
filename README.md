@@ -220,9 +220,10 @@ This is one machine and seven models; the logs are in the results directory, and
 TLA+ expressions (sets, functions, records, sequences, `EXCEPT` with `@`,
 `CHOOSE`, `CASE`, lazy `LET`, recursion, `LAMBDA`), `Init`/`Next` or
 `SPECIFICATION`, `INVARIANT`, `CONSTRAINT`, `CHECK_DEADLOCK`, `SYMMETRY`, `VIEW`,
-`ASSUME`, `INSTANCE` with `WITH`, `EXTENDS`; the standard modules, and
-CommunityModules written in TLA+ (through `-lib`); theorems and proofs are
-skipped, as TLC skips them.
+`ASSUME`, `INSTANCE` with `WITH`, `EXTENDS`; the standard modules,
+CommunityModules written in TLA+ (through `-lib`), and Apalache.tla as Quint's
+TLA+ output uses it (`:=`; `ApaFoldSet`, `ApaFoldSeqLeft` and `Repeat` run as
+loops); theorems and proofs are skipped, as TLC skips them.
 
 Temporal properties in these shapes: `[][A]_v`, `P ~> Q`, `[](P => <>Q)`,
 `<>P`, `[]<>P`, `<>[]P`, `IF c THEN A ELSE B`, conjunctions and `\A` of those,
