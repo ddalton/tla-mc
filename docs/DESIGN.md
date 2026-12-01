@@ -19,7 +19,8 @@ run the way the gates run it.
 ## What it supports
 
 TLA+ expressions (sets, functions, records, sequences, EXCEPT with `@`,
-CHOOSE, CASE, lazy LET, LET RECURSIVE (which sees the LET operators and
+CHOOSE, CASE, lazy LET (a LET definition or operator used as an action is
+expanded there, as in TLC, so its primes assign), LET RECURSIVE (which sees the LET operators and
 operator arguments around it, as CommunityModules' folds need), top-level
 RECURSIVE, LAMBDA in SelectSeq, `:>`/`@@`, `Permutations`), Apalache's `:=`
 and folds (`ApaFoldSet`, `ApaFoldSeqLeft`, `Repeat`: Apalache.tla defines them

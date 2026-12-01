@@ -65,6 +65,10 @@ pub struct Compiler {
     next_slot: u32,
     inline_depth: u32,
     lets: Vec<Expr>,
+    /// the zero-arity LET definitions whose bodies are actions, by `lets`
+    /// id: the definition and the scope length it closes over, expanded
+    /// where it is used as an action
+    let_acts: HashMap<u32, (Rc<Def>, usize)>,
     /// compiling the operand of a prime (not an Init action)
     priming: bool,
     memo_slots: HashMap<String, u32>,
@@ -289,6 +293,7 @@ impl Compiler {
             next_slot: 0,
             inline_depth: 0,
             lets: vec![],
+            let_acts: HashMap::new(),
             priming: false,
             compiling: String::new(),
             memo_slots: HashMap::new(),
@@ -493,25 +498,32 @@ impl Compiler {
         }
     }
 
-    /// `is_action`, also seeing through a parameter bound to an action
-    /// argument (a zero-parameter closure).
+    /// `is_action`, also seeing through what a name in scope stands for: a
+    /// parameter bound to an action argument or to an operator, a LET
+    /// operator, or a zero-arity LET definition whose body is an action
+    /// (Quint's TLA+ puts each `match` arm in a LET operator).
     fn is_action_in(&mut self, a: &Ast, sc: &[Entry], init: bool) -> bool {
         if self.is_action(a, init) {
             return true;
         }
         let mut names = Vec::new();
-        fn idents<'a>(a: &'a Ast, out: &mut Vec<&'a str>) {
-            if let Ast::Ident(n) = a {
+        fn names_in<'a>(a: &'a Ast, out: &mut Vec<&'a str>) {
+            if let Ast::Ident(n) | Ast::Apply(n, _) = a {
                 out.push(n);
             }
-            children(a).into_iter().for_each(|x| idents(x, out));
+            children(a).into_iter().for_each(|x| names_in(x, out));
         }
-        idents(a, &mut names);
+        names_in(a, &mut names);
         names.into_iter().any(|n| match Self::lookup(sc, n) {
-            Some(Entry::Closure(d, cap)) if d.params.is_empty() => {
+            Some(Entry::Closure(d, cap)) => {
                 let (d, cap) = (d.clone(), cap.clone());
                 self.is_action_in(&d.body, &cap, init)
             }
+            Some(Entry::LetOp(d, len)) => {
+                let (d, outer) = (d.clone(), sc[..*len].to_vec());
+                self.is_action_in(&d.body, &outer, init)
+            }
+            Some(Entry::Lazy(_, _, id)) => self.let_acts.contains_key(id),
             _ => false,
         })
     }
@@ -1112,6 +1124,14 @@ impl Compiler {
                         let (binds, body) = self.inline(&d, &cap, args, sc, init, Self::act)?;
                         Act::Let(binds, Box::new(body))
                     }
+                } else if let Some(Entry::Lazy(_, _, id)) = Self::lookup(sc, name).cloned() {
+                    // a zero-arity LET definition used as an action: its
+                    // body expanded here, as TLC does, so its primes assign
+                    // (used as a value, it is still evaluated once)
+                    match self.let_acts.get(&id).cloned() {
+                        Some((d, len)) if args.is_empty() => self.act(&d.body, &mut sc[..len].to_vec(), init)?,
+                        _ => Act::Guard(self.expr(a, sc, init)?),
+                    }
                 } else if Self::lookup(sc, name).is_none() && self.defs.contains_key(name) {
                     let d = self.by_name(&self.defs[name].clone(), args, sc);
                     let args: Vec<Ast> = args.iter().filter(|x| !self.is_var_ref(x, sc)).cloned().collect();
@@ -1133,6 +1153,9 @@ impl Compiler {
                 let e = self.expr(&d.body, sc, init)?;
                 let id = self.lets.len() as u32;
                 self.lets.push(e);
+                if self.is_action_in(&d.body, sc, init) {
+                    self.let_acts.insert(id, (d.clone(), sc.len()));
+                }
                 let s = self.slot();
                 slots.push((s, id));
                 sc.push(Entry::Lazy(d.name.clone(), s, id));
