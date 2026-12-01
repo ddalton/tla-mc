@@ -21,7 +21,7 @@ use std::path::Path;
 
 pub mod rt {
     pub use crate::cli::Generated;
-    pub use crate::eval::{binop, boolean_set, builtin_apply, Bi, Bin, Cx, Engine, Program, K};
+    pub use crate::eval::{binop, boolean_set, builtin_apply, int_add, int_neg, int_sub, Bi, Bin, Cx, Engine, Program, K};
     pub use crate::value::{alias, unalias, Lazy, Value, R};
     pub use std::cell::OnceCell;
     pub use std::sync::Arc;
@@ -583,13 +583,13 @@ impl Gen<'_> {
                 }
                 s + &format!("v{n} }}")
             }
-            Expr::Bin(Bin::Plus, a, b) => format!("Value::Int(({}).as_int()? + ({}).as_int()?)", self.arg(a), self.arg(b)),
-            Expr::Bin(Bin::Minus, a, b) => format!("Value::Int(({}).as_int()? - ({}).as_int()?)", self.arg(a), self.arg(b)),
+            Expr::Bin(Bin::Plus, a, b) => format!("Value::Int(int_add(({}).as_int()?, ({}).as_int()?)?)", self.arg(a), self.arg(b)),
+            Expr::Bin(Bin::Minus, a, b) => format!("Value::Int(int_sub(({}).as_int()?, ({}).as_int()?)?)", self.arg(a), self.arg(b)),
             Expr::Bin(op, a, b) => format!("binop(Bin::{op:?}, {}, {})?", self.val(a), self.val(b)),
             Expr::Un(op, a) => {
                 let x = self.val(a);
                 match op {
-                    Un::Neg => format!("Value::Int(-({x}).as_int()?)"),
+                    Un::Neg => format!("Value::Int(int_neg(({x}).as_int()?)?)"),
                     Un::Subset => format!("Value::Lazy(Arc::new(Lazy::Subset({x})))"),
                     Un::Domain => format!("({x}).domain()?"),
                     Un::IsFcn => format!("Value::Bool(({x}).domain().is_ok())"),

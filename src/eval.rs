@@ -764,7 +764,7 @@ impl Program {
             Expr::Un(op, a) => {
                 let x = self.eval(a, cx)?;
                 match op {
-                    Un::Neg => Value::Int(-x.as_int()?),
+                    Un::Neg => Value::Int(int_neg(x.as_int()?)?),
                     Un::Subset => Value::Lazy(Arc::new(Lazy::Subset(x))),
                     Un::Domain => return x.domain(),
                     Un::IsFcn => Value::Bool(x.domain().is_ok()),
@@ -1062,21 +1062,51 @@ fn set_merge(x: &[Value], y: &[Value], keep_x_only: bool, keep_both: bool, keep_
     Value::set_sorted(out)
 }
 
+/// Integer `+`, `-`, `*` and negation in 64 bits, for every engine: a
+/// result that does not fit is an error, as it is in TLC (which stops with
+/// "Overflow when computing", in 32 bits), never a wrapped value; wrapped,
+/// Quint's `2^256 - 1` was -1 and a guard below it never held.
+#[inline]
+pub fn int_add(x: i64, y: i64) -> R<i64> {
+    x.checked_add(y).ok_or_else(|| overflow(x, "+", y))
+}
+
+#[inline]
+pub fn int_sub(x: i64, y: i64) -> R<i64> {
+    x.checked_sub(y).ok_or_else(|| overflow(x, "-", y))
+}
+
+#[inline]
+pub fn int_mul(x: i64, y: i64) -> R<i64> {
+    x.checked_mul(y).ok_or_else(|| overflow(x, "*", y))
+}
+
+#[inline]
+pub fn int_neg(x: i64) -> R<i64> {
+    x.checked_neg().ok_or_else(|| format!("-({x}) overflows a 64-bit integer"))
+}
+
+#[cold]
+fn overflow(x: i64, op: &str, y: i64) -> String {
+    format!("{x} {op} {y} overflows a 64-bit integer")
+}
+
 pub fn binop(op: Bin, x: Value, y: Value) -> R<Value> {
     Ok(match op {
         Bin::Lt => Value::Bool(x.as_int()? < y.as_int()?),
         Bin::Le => Value::Bool(x.as_int()? <= y.as_int()?),
         Bin::Gt => Value::Bool(x.as_int()? > y.as_int()?),
         Bin::Ge => Value::Bool(x.as_int()? >= y.as_int()?),
-        Bin::Plus => Value::Int(x.as_int()? + y.as_int()?),
-        Bin::Minus => Value::Int(x.as_int()? - y.as_int()?),
-        Bin::Mul => Value::Int(x.as_int()? * y.as_int()?),
+        Bin::Plus => Value::Int(int_add(x.as_int()?, y.as_int()?)?),
+        Bin::Minus => Value::Int(int_sub(x.as_int()?, y.as_int()?)?),
+        Bin::Mul => Value::Int(int_mul(x.as_int()?, y.as_int()?)?),
         Bin::Div => {
-            let d = y.as_int()?;
+            let (n, d) = (x.as_int()?, y.as_int()?);
             if d == 0 {
                 return Err("division by zero".into());
             }
-            Value::Int(x.as_int()?.div_euclid(d))
+            // only i64::MIN \div -1 overflows
+            Value::Int(n.checked_div_euclid(d).ok_or_else(|| overflow(n, "\\div", d))?)
         }
         Bin::Mod => {
             let d = y.as_int()?;
@@ -1085,7 +1115,22 @@ pub fn binop(op: Bin, x: Value, y: Value) -> R<Value> {
             }
             Value::Int(x.as_int()?.rem_euclid(d))
         }
-        Bin::Pow => Value::Int(x.as_int()?.pow(y.as_int()? as u32)),
+        Bin::Pow => {
+            let (b, e) = (x.as_int()?, y.as_int()?);
+            if e < 0 {
+                return Err(format!("{b}^{e}: a negative exponent"));
+            }
+            // past u32, only a base of 0, 1 or -1 does not overflow
+            let r = match u32::try_from(e) {
+                Ok(n) => b.checked_pow(n),
+                Err(_) => match b {
+                    0 | 1 => Some(b),
+                    -1 => Some(if e % 2 == 0 { 1 } else { -1 }),
+                    _ => None,
+                },
+            };
+            Value::Int(r.ok_or_else(|| overflow(b, "^", e))?)
+        }
         Bin::Range => {
             let (a, b) = (x.as_int()?, y.as_int()?);
             Value::set_sorted((a..=b).map(Value::Int).collect())
