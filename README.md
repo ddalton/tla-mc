@@ -207,6 +207,18 @@ This is one machine and seven models; the logs are in the results directory, and
   models without liveness give one machine's verdict, counts exact where they hold,
   counterexamples as long where they fail; the 30 with liveness are refused. The
   gate passed on it: the tests, 114 Examples models and the 343 flint entries.
+  0.4.0 checks Quint's TLA+ output as `quint compile` writes it
+  ([#9](https://github.com/ddalton/tla-mc/issues/9),
+  [#10](https://github.com/ddalton/tla-mc/pull/10)): Apalache's `:=` and folds, a
+  `LET RECURSIVE` operator that sees the `LET` operators and operator arguments
+  around it, and a `LET` operator used as an action expanded there, as TLC does.
+  Integer arithmetic is checked: an overflow is an error, as in TLC, where it
+  wrapped. Of Quint 0.33.1's README examples, the 29 example/cfg pairs TLC finishes
+  give its verdict and distinct count on all three engines. Every model that loaded
+  before generates the same code but for the checked `+`, `-` and negation, and runs
+  as fast: within 2% either way on four Examples models, interpreted and compiled.
+  The gate passed on it: the tests, 117 Examples models (three newly accepted) and
+  the 343 flint entries.
 - **Its own tests**, several of them checked to fail with the code they guard
   disabled.
 - **On every pull request** ([`gate/`](gate/README.md)): the tests; the 117 Examples
@@ -224,6 +236,7 @@ TLA+ expressions (sets, functions, records, sequences, `EXCEPT` with `@`,
 CommunityModules written in TLA+ (through `-lib`), and Apalache.tla as Quint's
 TLA+ output uses it (`:=`; `ApaFoldSet`, `ApaFoldSeqLeft` and `Repeat` run as
 loops); theorems and proofs are skipped, as TLC skips them.
+Integers are 64-bit, and an overflow is an error, as TLC's 32-bit one is.
 
 Temporal properties in these shapes: `[][A]_v`, `P ~> Q`, `[](P => <>Q)`,
 `<>P`, `[]<>P`, `<>[]P`, `IF c THEN A ELSE B`, conjunctions and `\A` of those,
