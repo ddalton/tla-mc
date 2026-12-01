@@ -635,8 +635,8 @@ impl C<'_> {
             Expr::Bin(op, a, b) => {
                 let (a, b, op) = (self.val(a), self.val(b), *op);
                 match op {
-                    Bin::Plus => Box::new(move |cx| Ok(Value::Int(a(cx)?.as_int()? + b(cx)?.as_int()?))),
-                    Bin::Minus => Box::new(move |cx| Ok(Value::Int(a(cx)?.as_int()? - b(cx)?.as_int()?))),
+                    Bin::Plus => Box::new(move |cx| Ok(Value::Int(int_add(a(cx)?.as_int()?, b(cx)?.as_int()?)?))),
+                    Bin::Minus => Box::new(move |cx| Ok(Value::Int(int_sub(a(cx)?.as_int()?, b(cx)?.as_int()?)?))),
                     _ => Box::new(move |cx| {
                         let x = a(cx)?;
                         binop(op, x, b(cx)?)
@@ -648,7 +648,7 @@ impl C<'_> {
                 Box::new(move |cx| {
                     let x = a(cx)?;
                     Ok(match op {
-                        Un::Neg => Value::Int(-x.as_int()?),
+                        Un::Neg => Value::Int(int_neg(x.as_int()?)?),
                         Un::Subset => Value::Lazy(Arc::new(Lazy::Subset(x))),
                         Un::Domain => return x.domain(),
                         Un::IsFcn => Value::Bool(x.domain().is_ok()),
