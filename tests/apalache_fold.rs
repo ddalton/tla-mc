@@ -70,6 +70,8 @@ Inv == /\ s = (n * (n + 1)) \div 2
        /\ ApaFoldSet(LAMBDA a, x : a * 10 + x, 0, {3, 1, 2}) = 123
        /\ ApaFoldSeqLeft(LAMBDA a, x : a * 10 + x, 0, <<3, 1, n>>) = 310 + n
        /\ ApaFoldSeqLeft(LAMBDA a, x : a - x, 0, <<>>) = 0
+       \* the sequence an inlined LET operator's (a block in generated code)
+       /\ LET Tw(m) == <<m, m + 1>> IN ApaFoldSeqLeft(Plus, 0, Tw(n)) = 2 * n + 1
        /\ Repeat(LAMBDA a, i : a * 2 + i, n, 1) = 3 * 2^n - n - 2
        /\ A!Repeat(LAMBDA a, i : a + i, n, 0) = s
        \* the operator reads k, bound where the fold is; a fold in a fold
@@ -93,11 +95,13 @@ fn generated(dir: &Path) -> PathBuf {
     let main = std::fs::read_to_string(crate_dir.join("src/main.rs")).unwrap_or_else(|_| panic!("codegen failed: {out}"));
     assert!(main.contains("let mut a"), "the folds must be compiled, not left to the interpreter");
     let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join("codegen-apalache-fold");
+    let bin = target.join("debug/tlcgen-foldtoy");
+    // a failed build must not leave the last run's binary to be found
+    let _ = std::fs::remove_file(&bin);
     let out = run(Command::new(env!("CARGO"))
         .current_dir(&crate_dir)
         .env("CARGO_TARGET_DIR", &target)
         .args(["build", "--offline", "--quiet"]));
-    let bin = target.join("debug/tlcgen-foldtoy");
     assert!(bin.exists(), "the generated crate must build: {out}");
     bin
 }
