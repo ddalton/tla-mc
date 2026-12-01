@@ -1706,38 +1706,67 @@ impl Compiler {
         // variable is evaluated once, here.
         p.cmp_order = (0..p.vars.len()).collect();
         let n = p.ops.len();
-        let mut is_const = vec![None::<bool>; n];
-        fn expr_const(e: &Expr, p: &Program, memo: &mut Vec<Option<bool>>) -> bool {
+        // What the walk below has decided: for each operator and each LET
+        // definition, whether it reaches no state variable. `open` marks the
+        // operators whose walk has not ended: a call to one is assumed
+        // constant, and `assumed` records that the answer rests on that.
+        struct Consts {
+            ops: Vec<Option<bool>>,
+            lets: Vec<Option<bool>>,
+            open: Vec<bool>,
+            assumed: bool,
+        }
+        fn expr_const(e: &Expr, p: &Program, c: &mut Consts) -> bool {
             match e {
                 // ENABLED asks whether an action can step from the current
                 // state; `visit` does not walk into the action, so it would
                 // look constant, and `NoDeadlock == ENABLED Next` was run
                 // here against no state at all (an index out of bounds)
                 Expr::Var(_) | Expr::Primed(_) | Expr::Enabled(_) => false,
-                Expr::LetRef(_, id) => expr_const(&p.lets[*id as usize], p, memo),
-                Expr::Memo(_, _, e) => expr_const(e, p, memo),
-                Expr::Call(op, args) => {
-                    op_const(*op as usize, p, memo) && args.iter().all(|a| expr_const(a, p, memo))
+                // A LET definition is walked once, not once per reference:
+                // a chain of LETs that each use the one before twice took
+                // 2^depth steps. An answer that rests on an open operator
+                // is not kept: `false` never does, since the assumption can
+                // only make an expression look more constant.
+                Expr::LetRef(_, id) => {
+                    let id = *id as usize;
+                    if let Some(b) = c.lets[id] {
+                        return b;
+                    }
+                    let outer = std::mem::replace(&mut c.assumed, false);
+                    let b = expr_const(&p.lets[id], p, c);
+                    if !b || !c.assumed {
+                        c.lets[id] = Some(b);
+                    }
+                    c.assumed |= outer;
+                    b
                 }
+                Expr::Memo(_, _, e) => expr_const(e, p, c),
+                Expr::Call(op, args) => op_const(*op as usize, p, c) && args.iter().all(|a| expr_const(a, p, c)),
                 _ => {
                     let mut ok = true;
-                    visit(e, &mut |x| ok &= expr_const(x, p, memo));
+                    visit(e, &mut |x| ok &= expr_const(x, p, c));
                     ok
                 }
             }
         }
-        fn op_const(i: usize, p: &Program, memo: &mut Vec<Option<bool>>) -> bool {
-            if let Some(b) = memo[i] {
+        fn op_const(i: usize, p: &Program, c: &mut Consts) -> bool {
+            if let Some(b) = c.ops[i] {
+                c.assumed |= c.open[i];
                 return b;
             }
-            memo[i] = Some(true); // recursion: assume, then refine
-            let b = expr_const(&p.ops[i].body, p, memo);
-            memo[i] = Some(b);
+            c.ops[i] = Some(true); // recursion: assume, then refine
+            c.open[i] = true;
+            let b = expr_const(&p.ops[i].body, p, c);
+            c.open[i] = false;
+            c.ops[i] = Some(b);
             b
         }
+        let mut consts = Consts { ops: vec![None; n], lets: vec![None; p.lets.len()], open: vec![false; n], assumed: false };
         for i in 0..n {
-            op_const(i, &p, &mut is_const);
+            op_const(i, &p, &mut consts);
         }
+        let is_const = consts.ops;
         let empty: Vec<Value> = vec![];
         let mut bufs = Bufs::default();
         for i in 0..n {
