@@ -471,8 +471,10 @@ impl Gen<'_> {
                 let n = self.fresh();
                 let seq = self.val(seq);
                 let pred = self.boolean(pred);
+                // in parentheses: a let-else's expression cannot end in `}`
+                // (a sequence a LET or an inlined operator computes)
                 format!(
-                    "{{ let Value::Seq(q{n}) = {seq} else {{ return Err(\"SelectSeq of a non-sequence\".into()) }}; \
+                    "{{ let Value::Seq(q{n}) = ({seq}) else {{ return Err(\"SelectSeq of a non-sequence\".into()) }}; \
                      let mut o{n} = Vec::with_capacity(q{n}.len()); \
                      for s{slot} in q{n}.iter() {{ if {pred} {{ o{n}.push(s{slot}.clone()); }} }} Value::Seq(o{n}.into()) }}"
                 )
@@ -484,8 +486,10 @@ impl Gen<'_> {
                 // the elements, bound to x{n} (&Value) by `head`
                 let head = match f.kind {
                     FoldKind::Set => format!("let q{n} = {}; for x{n} in q{n}.iter() {{", self.elems(&f.over)),
+                    // in parentheses: a let-else's expression cannot end in `}`
+                    // (a sequence a LET or an inlined operator computes)
                     FoldKind::Seq => format!(
-                        "let Value::Seq(q{n}) = {} else {{ return Err(\"ApaFoldSeqLeft of a non-sequence\".into()) }}; \
+                        "let Value::Seq(q{n}) = ({}) else {{ return Err(\"ApaFoldSeqLeft of a non-sequence\".into()) }}; \
                          for x{n} in q{n}.iter() {{",
                         self.val(&f.over)
                     ),
