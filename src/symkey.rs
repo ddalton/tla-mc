@@ -70,59 +70,88 @@ pub struct Scratch {
 /// comparisons of equality, arithmetic) and constants no permutation
 /// moves? CHOOSE, and anything else that could depend on which model
 /// value is which, makes it not.
-fn equivariant(p: &Program, e: &Expr, seen_ops: &mut [u8]) -> bool {
-    let ok = match e {
-        Expr::Choose(..) | Expr::Primed(_) | Expr::Enabled(_) => false,
-        // a set's elements in their order, as CHOOSE takes them
-        Expr::Fold(f) if f.kind == FoldKind::Set => false,
-        Expr::Bin(Bin::Lt | Bin::Le | Bin::Gt | Bin::Ge, ..) => true, // integers only
-        Expr::Const(v) => p.symmetry.iter().all(|q| !v.moves(q)),
-        Expr::Call(op, _) => {
-            let op = *op as usize;
-            match seen_ops[op] {
-                1 => true, // in progress: assume, as for recursion
-                2 => true,
-                3 => false,
-                _ => {
-                    seen_ops[op] = 1;
-                    let r = p.ops[op].cached.as_ref().map_or_else(
-                        || equivariant(p, &p.ops[op].body, seen_ops),
-                        |v| p.symmetry.iter().all(|q| !v.moves(q)),
-                    );
-                    seen_ops[op] = if r { 2 } else { 3 };
-                    r
+///
+/// The answer holds for everything the walk reaches, so each operator and
+/// LET definition is walked once: walking it again could add nothing.
+/// (Walking a LET again at each reference took 2^depth steps on a chain of
+/// LETs that each use the one before twice, as Quint's output has.)
+fn equivariant(p: &Program, e: &Expr) -> bool {
+    // per operator, then per LET definition: 0 not walked, 1 being walked,
+    // 2 equivariant, 3 not
+    fn walk(p: &Program, e: &Expr, seen: &mut [u8]) -> bool {
+        let ok = match e {
+            Expr::Choose(..) | Expr::Primed(_) | Expr::Enabled(_) => false,
+            // a set's elements in their order, as CHOOSE takes them
+            Expr::Fold(f) if f.kind == FoldKind::Set => false,
+            Expr::Bin(Bin::Lt | Bin::Le | Bin::Gt | Bin::Ge, ..) => true, // integers only
+            Expr::Const(v) => p.symmetry.iter().all(|q| !v.moves(q)),
+            Expr::Call(op, _) => {
+                let op = *op as usize;
+                match seen[op] {
+                    1 => true, // in progress: assume, as for recursion
+                    2 => true,
+                    3 => false,
+                    _ => {
+                        seen[op] = 1;
+                        let r = p.ops[op].cached.as_ref().map_or_else(
+                            || walk(p, &p.ops[op].body, seen),
+                            |v| p.symmetry.iter().all(|q| !v.moves(q)),
+                        );
+                        seen[op] = if r { 2 } else { 3 };
+                        r
+                    }
                 }
             }
+            Expr::LetRef(_, id) => {
+                let k = p.ops.len() + *id as usize;
+                match seen[k] {
+                    0 => {
+                        seen[k] = 1;
+                        let r = walk(p, &p.lets[*id as usize], seen);
+                        seen[k] = if r { 2 } else { 3 };
+                        r
+                    }
+                    3 => false,
+                    _ => true,
+                }
+            }
+            _ => true,
+        };
+        if !ok {
+            return false;
         }
-        Expr::LetRef(_, id) => equivariant(p, &p.lets[*id as usize], seen_ops),
-        _ => true,
-    };
-    if !ok {
-        return false;
+        let mut all = true;
+        visit(e, &mut |x| all &= walk(p, x, seen));
+        all
     }
-    let mut all = true;
-    visit(e, &mut |x| all &= equivariant(p, x, seen_ops));
-    all
+    walk(p, e, &mut vec![0; p.ops.len() + p.lets.len()])
 }
 
 /// Every state variable an expression can read, through operator calls
-/// and LET bodies.
-pub fn deps(p: &Program, e: &Expr, acc: &mut [bool], seen_ops: &mut [bool]) {
-    match e {
-        Expr::Var(i) | Expr::Primed(i) => acc[*i as usize] = true,
-        Expr::Call(op, _) => {
-            let op = *op as usize;
-            if !seen_ops[op] {
-                seen_ops[op] = true;
-                deps(p, &p.ops[op].body, acc, seen_ops);
+/// and LET bodies, each walked once.
+pub fn deps(p: &Program, e: &Expr, acc: &mut [bool]) {
+    // per operator, then per LET definition: walked already
+    fn walk(p: &Program, e: &Expr, acc: &mut [bool], seen: &mut [bool]) {
+        match e {
+            Expr::Var(i) | Expr::Primed(i) => acc[*i as usize] = true,
+            Expr::Call(op, _) => {
+                let op = *op as usize;
+                if !std::mem::replace(&mut seen[op], true) {
+                    walk(p, &p.ops[op].body, acc, seen);
+                }
             }
+            Expr::LetRef(_, id) => {
+                if !std::mem::replace(&mut seen[p.ops.len() + *id as usize], true) {
+                    walk(p, &p.lets[*id as usize], acc, seen);
+                }
+            }
+            // an action can read any variable: be conservative
+            Expr::Enabled(_) => acc.iter_mut().for_each(|x| *x = true),
+            _ => {}
         }
-        Expr::LetRef(_, id) => deps(p, &p.lets[*id as usize], acc, seen_ops),
-        // an action can read any variable: be conservative
-        Expr::Enabled(_) => acc.iter_mut().for_each(|x| *x = true),
-        _ => {}
+        visit(e, &mut |x| walk(p, x, acc, seen));
     }
-    visit(e, &mut |x| deps(p, x, acc, seen_ops));
+    walk(p, e, acc, &mut vec![false; p.ops.len() + p.lets.len()]);
 }
 
 /// The VIEW split into the parts the key hashes one by one, each with the
@@ -154,8 +183,8 @@ impl<'p> SymKey<'p> {
                 return Comp::Var(*i as usize);
             }
             let mut acc = vec![false; nv];
-            deps(p, e, &mut acc, &mut vec![false; p.ops.len()]);
-            let equivariant = equivariant(p, e, &mut vec![0; p.ops.len()]);
+            deps(p, e, &mut acc);
+            let equivariant = equivariant(p, e);
             Comp::Expr { e, frame, deps: (0..nv).filter(|&i| acc[i]).collect(), equivariant }
         };
         let comps = match view_parts(p) {
