@@ -9,7 +9,8 @@
 //! The chain is 200 deep, so a walk that is still exponential in a part of
 //! it (every other level, say) does not finish either. It is checked in an
 //! operator, and in a recursive operator whose LETs reach its own
-//! recursive call, on both engines and through -codegen.
+//! recursive call, on both engines and through -codegen; and behind a VIEW
+//! and in a fairness subscript, which the checker walks before the search.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -78,4 +79,32 @@ fn a_chain_of_lets_loads_in_time_linear_in_its_depth() {
     let out = run(&dir, &["-codegen", crate_dir.to_str().unwrap(), "-config", "LetChain.cfg", "LetChain.tla"], limit)
         .unwrap_or_else(|| panic!("-codegen: still loading after 30 s"));
     assert!(crate_dir.join("src/main.rs").exists(), "-codegen: {out}");
+}
+
+/// The checker walks a VIEW, before the search, for the variables it reads
+/// and whether it is equivariant, and a fairness subscript for the
+/// variables it reads; each walked a LET again at each reference (#12).
+#[test]
+fn a_chain_of_lets_in_a_view_or_a_fairness_subscript_is_walked_once() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("let-chain-view");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let spec = format!(
+        "---- MODULE LetChainView ----\nEXTENDS Naturals\nVARIABLE x\nStep(a) ==\n{}\
+         Init == x = 0\nNext == x < 2 /\\ x' = x + 1\nVw == Step(x)\n\
+         Spec == Init /\\ [][Next]_x /\\ WF_<<Step(x)>>(Next)\nDone == <>(x = 2)\n====\n",
+        chain("a + 1", DEPTH)
+    );
+    std::fs::write(dir.join("LetChainView.tla"), spec).unwrap();
+    std::fs::write(dir.join("View.cfg"), "INIT Init\nNEXT Next\nVIEW Vw\nCHECK_DEADLOCK FALSE\n").unwrap();
+    std::fs::write(dir.join("Fair.cfg"), "SPECIFICATION Spec\nPROPERTY Done\nCHECK_DEADLOCK FALSE\n").unwrap();
+    for cfg in ["View.cfg", "Fair.cfg"] {
+        for engine in ["interp", "closure"] {
+            let md = dir.join(format!("md-{cfg}-{engine}"));
+            let args = ["-workers", "1", "-engine", engine, "-metadir", md.to_str().unwrap(), "-config", cfg, "LetChainView.tla"];
+            let out = run(&dir, &args, Duration::from_secs(30)).unwrap_or_else(|| panic!("{cfg} {engine}: still running after 30 s"));
+            assert!(out.contains("No error has been found"), "{cfg} {engine}: {out}");
+            assert!(out.contains("3 distinct states found"), "{cfg} {engine}: {out}");
+        }
+    }
 }

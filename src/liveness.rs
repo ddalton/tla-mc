@@ -1045,7 +1045,7 @@ pub fn sub_vars(p: &Program, fair: &[FairInst]) -> Vec<Sub> {
     fair.iter()
         .map(|f| {
             let mut deps = vec![false; p.vars.len()];
-            crate::symkey::deps(p, f.sub, &mut deps, &mut vec![false; p.ops.len()]);
+            crate::symkey::deps(p, f.sub, &mut deps);
             let mut vars = Vec::new();
             let tuple = crate::codegen::tuple_vars(p, f.sub, &mut vars, 0).then(|| vars.into());
             Sub { deps, tuple }
