@@ -1703,45 +1703,55 @@ impl Compiler {
         let mut p = Program { vars: self.var_names, ops, lets: std::mem::take(&mut self.lets), init, next, invariants, constraints, check_deadlock, symmetry: vec![], view, cmp_order: vec![], properties: vec![], fairness: None };
 
         // Constant folding: a zero-arity operator that reaches no state
-        // variable is evaluated once, here.
+        // variable is evaluated once, here. The operators and the LET
+        // definitions are the nodes of a graph, and a call or a LET
+        // reference is an edge: each body is walked once, and a node reaches
+        // the state when a node it reaches reads it. (Walking through calls
+        // and references instead took 2^depth steps on a chain of LETs that
+        // each use the one before twice, as Quint's output has; and an
+        // operator still being walked was assumed constant, the assumption
+        // kept: with A and B calling each other and A reading a variable, B
+        // was taken for a constant, and a zero-arity caller of B was
+        // evaluated here with no state, an index out of bounds.)
         p.cmp_order = (0..p.vars.len()).collect();
         let n = p.ops.len();
-        let mut is_const = vec![None::<bool>; n];
-        fn expr_const(e: &Expr, p: &Program, memo: &mut Vec<Option<bool>>) -> bool {
+        let nodes = n + p.lets.len();
+        // node k: operator k for k < n, else LET definition k - n
+        let mut reads = vec![false; nodes];
+        let mut callers: Vec<Vec<u32>> = vec![Vec::new(); nodes];
+        fn walk(e: &Expr, from: u32, n: usize, reads: &mut [bool], callers: &mut [Vec<u32>]) {
             match e {
                 // ENABLED asks whether an action can step from the current
                 // state; `visit` does not walk into the action, so it would
                 // look constant, and `NoDeadlock == ENABLED Next` was run
                 // here against no state at all (an index out of bounds)
-                Expr::Var(_) | Expr::Primed(_) | Expr::Enabled(_) => false,
-                Expr::LetRef(_, id) => expr_const(&p.lets[*id as usize], p, memo),
-                Expr::Memo(_, _, e) => expr_const(e, p, memo),
-                Expr::Call(op, args) => {
-                    op_const(*op as usize, p, memo) && args.iter().all(|a| expr_const(a, p, memo))
-                }
-                _ => {
-                    let mut ok = true;
-                    visit(e, &mut |x| ok &= expr_const(x, p, memo));
-                    ok
+                Expr::Var(_) | Expr::Primed(_) | Expr::Enabled(_) => reads[from as usize] = true,
+                Expr::LetRef(_, id) => callers[n + *id as usize].push(from),
+                Expr::Call(op, _) => callers[*op as usize].push(from),
+                _ => {}
+            }
+            // a call's arguments, a memo's body; not a LET's definition
+            visit(e, &mut |x| walk(x, from, n, reads, callers));
+        }
+        for (i, op) in p.ops.iter().enumerate() {
+            walk(&op.body, i as u32, n, &mut reads, &mut callers);
+        }
+        for (k, e) in p.lets.iter().enumerate() {
+            walk(e, (n + k) as u32, n, &mut reads, &mut callers);
+        }
+        // from each node that reads the state, back along the edges
+        let mut todo: Vec<usize> = (0..nodes).filter(|&k| reads[k]).collect();
+        while let Some(k) = todo.pop() {
+            for &c in &callers[k] {
+                if !std::mem::replace(&mut reads[c as usize], true) {
+                    todo.push(c as usize);
                 }
             }
-        }
-        fn op_const(i: usize, p: &Program, memo: &mut Vec<Option<bool>>) -> bool {
-            if let Some(b) = memo[i] {
-                return b;
-            }
-            memo[i] = Some(true); // recursion: assume, then refine
-            let b = expr_const(&p.ops[i].body, p, memo);
-            memo[i] = Some(b);
-            b
-        }
-        for i in 0..n {
-            op_const(i, &p, &mut is_const);
         }
         let empty: Vec<Value> = vec![];
         let mut bufs = Bufs::default();
         for i in 0..n {
-            if is_const[i] == Some(true) && self.defs.get(&p.ops[i].name).is_some_and(|d| d.params.is_empty()) {
+            if !reads[i] && self.defs.get(&p.ops[i].name).is_some_and(|d| d.params.is_empty()) {
                 let mut cx = bufs.cx(&empty, p.vars.len(), 0);
                 if let Ok(v) = p.eval(&Expr::Call(i as u32, Box::new([])), &mut cx) {
                     // a small finite lazy set (`Handles == Paths \X Gens`) is
