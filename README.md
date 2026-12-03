@@ -219,6 +219,15 @@ This is one machine and seven models; the logs are in the results directory, and
   as fast: within 2% either way on four Examples models, interpreted and compiled.
   The gate passed on it: the tests, 117 Examples models (three newly accepted) and
   the 343 flint entries.
+  0.4.1 fixes the load ([#12](https://github.com/ddalton/tla-mc/issues/12),
+  [#13](https://github.com/ddalton/tla-mc/pull/13),
+  [#14](https://github.com/ddalton/tla-mc/pull/14)): with operators that call
+  each other, one of them reading a variable, a caller was taken for a constant and
+  evaluated with no state, a crash since 0.1.0; and a chain of `LET`s that each use
+  the one before twice, as Quint's output has, took 2^depth steps to load, or to
+  start the search behind a `VIEW` or a fairness subscript. Each is now one walk,
+  linear in the spec. Every model that loaded before generates the same code. The
+  gate passed on it: the tests, 117 Examples models and the 343 flint entries.
 - **Its own tests**, several of them checked to fail with the code they guard
   disabled.
 - **On every pull request** ([`gate/`](gate/README.md)): the tests; the 117 Examples
