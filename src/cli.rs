@@ -3,13 +3,15 @@
 //!   tla-mc [-workers N] [-engine interp|closure] [-codegen DIR] [-config X.cfg]
 //!          [-metadir DIR] [-checkpoint MIN] [-recover DIR] [-queue-mem MB] [-fpmem MB] X.tla
 //!   tla-mc -version
-//!   tla-mc -cluster HOST:PORT,HOST:PORT,... -node K [the options above] X.tla
+//!   tla-mc -cluster HOST:PORT,HOST:PORT,... -node K [-inbox-mem MB] [the options above] X.tla
 //!
 //! Cluster: one search over several machines, every one of them started
 //! with the same `-cluster` list (and the same spec, cfg and tla-mc) and
 //! its own place in it as `-node`; node 0 prints the result. Each node
 //! keeps the states whose keys it owns, with its own `-workers`, memory
-//! and disk (see `cluster`). Not yet: liveness properties, checkpoints.
+//! and disk (see `cluster`). The states its peers send wait in memory up
+//! to `-inbox-mem` (default 1024 MB), then in a file in the metadir. Not
+//! yet: liveness properties, checkpoints.
 //!
 //! Disk: a BFS level (kept serialized) beyond `-queue-mem` spills to the
 //! metadir (default `states/<spec>-<time>` beside the spec), and every
@@ -234,6 +236,7 @@ fn run(generated: Option<Generated>) -> Result<bool, String> {
     // TLAMC_FPMEM_MB: the default -fpmem, for forcing spills in tests
     let mut fp_mb: u64 =
         std::env::var("TLAMC_FPMEM_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(share.map_or(1024, |m| m.max(1024)));
+    let mut inbox_mb: u64 = (crate::cluster::INBOX_MEM >> 20) as u64;
     let mut lib_dirs: Vec<PathBuf> = std::env::var_os("TLAMC_LIB").map(|v| std::env::split_paths(&v).collect()).unwrap_or_default();
     let mut i = 0;
     while i < args.len() {
@@ -282,6 +285,10 @@ fn run(generated: Option<Generated>) -> Result<bool, String> {
             "-queue-mem" => {
                 i += 1;
                 queue_mb = args[i].parse().map_err(|_| "bad -queue-mem (MB)")?;
+            }
+            "-inbox-mem" => {
+                i += 1;
+                inbox_mb = args.get(i).and_then(|a| a.parse().ok()).ok_or("bad -inbox-mem (MB)")?;
             }
             "-codegen" => {
                 i += 1;
@@ -441,7 +448,7 @@ fn run(generated: Option<Generated>) -> Result<bool, String> {
     };
     if let (Some(addrs), Some(me)) = (&cluster, node) {
         let t = Instant::now();
-        checker.net = Some(crate::cluster::Net::start(me, addrs, l.source_hash, prog.vars.len(), workers)?);
+        checker.net = Some(crate::cluster::Net::start(me, addrs, l.source_hash, prog.vars.len(), workers, &checker.disk.metadir, (inbox_mb as usize) << 20)?);
         println!("tla-mc: node {me} of {}: the cluster is connected ({:.1}s)", addrs.len(), t.elapsed().as_secs_f64());
     }
     let checker = checker;

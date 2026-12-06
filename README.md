@@ -56,6 +56,7 @@ states/s per core on one model, against ~31,000 compiled).
 | `-metadir DIR`, `-checkpoint MIN`, `-recover DIR` | where state spills and checkpoints go; resume a stopped run |
 | `-fpmem MB`, `-queue-mem MB` | memory for the seen set and the BFS queue before they spill to disk (default: an eighth of the memory available, at least 1024 / 256 MB) |
 | `-cluster HOST:PORT,...`, `-node K` | one search over several machines, each started with the same list and its own place in it ([below](#on-a-cluster)) |
+| `-inbox-mem MB` | on a cluster, memory for the states a node's peers have sent and its workers not yet taken, before they go to a file in the metadir (default 1024 MB) |
 | `-engine interp\|closure` | the evaluator when not compiled |
 | `-version` | print the version |
 | `-codegen DIR` | write the generated checker's crate to `DIR` and stop |
@@ -136,7 +137,15 @@ workers a node, with the same counts on every number of nodes:
 On 39 nodes `LeanP1AllHolds` runs 5.5× faster than on six (6.5× the nodes):
 5.2 M distinct states/s, each node keeping 17.8 M of them, the widest level 61 M
 states and nothing spilled to disk. Not yet on a cluster: liveness properties,
-checkpoints and `-recover` (refused). How it works:
+checkpoints and `-recover` (refused).
+
+A node takes the states its peers send it only between blocks of its own
+work, so a node that falls behind (a busy machine) would hold all they send
+until it ran out of memory. It holds up to `-inbox-mem` (1024 MB) of them in
+memory, and past that writes them to a file in its metadir and reads them
+back in turn: it then lags on disk, and the level barrier waits for it. A line
+on stderr says, for each level where that happened, how much went to the
+file. How it works:
 [`docs/DESIGN.md`](docs/DESIGN.md#across-machines--cluster).
 
 ### Against other Rust TLA+ model checkers

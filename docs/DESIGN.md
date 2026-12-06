@@ -515,7 +515,14 @@ at the handshake.
 Each ordered pair of nodes has its own TCP connection with a sending and
 a receiving thread. A worker waits when 64 MB of its frames are queued for
 one peer; network threads never wait (an answer or a relayed abort cannot
-deadlock behind a full queue). At start a node listens, looks up all its
+deadlock behind a full queue). So a receiving thread cannot wait for the
+workers either: ASK and ANSWER share the connection with the states, and a
+worker waiting for an answer does not take frames. Past `-inbox-mem` bytes
+held (1024 MB by default), it appends a state frame to the node's inbox file
+in the metadir and queues only its place; the worker that takes it reads it
+back. The file is emptied each time no frame in it is left to read, and
+removed at the end. (Unbounded, a node behind its peers on a 32-node run grew
+to 106 GB and its machine's watchdog stopped it, losing the run: issue #15.) At start a node listens, looks up all its
 peers at once, and only then gives them 180 s to connect. (Looked up one
 after another inside that window, they ran past it on a 39-node lab
 cluster where half the nodes' resolver took 5 s a lookup: 38 lookups,
