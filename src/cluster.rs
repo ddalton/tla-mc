@@ -17,8 +17,11 @@
 use crate::check::Failure;
 use crate::store::{self, FpSet, State, Trace, NO_PARENT};
 use std::collections::VecDeque;
+use std::fs::{File, OpenOptions};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::os::unix::fs::FileExt;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::JoinHandle;
@@ -44,6 +47,10 @@ const ANSWER: u8 = 12;
 /// Bytes of state frames queued for one peer before a worker waits: the
 /// network, not memory, sets the pace.
 const OUT_LIMIT: usize = 64 << 20;
+/// Bytes of received state frames a node holds in memory by default
+/// (`-inbox-mem`). Workers take frames only between their own blocks, so a
+/// node that falls behind its peers would otherwise hold all they send.
+pub const INBOX_MEM: usize = 1 << 30;
 /// How long the nodes wait for one another to start.
 const START_SECS: u64 = 180;
 
@@ -78,10 +85,32 @@ struct Outq {
     cv: Condvar,
 }
 
+/// A received state frame's payload, or where the inbox file holds it.
+enum Held {
+    Mem(Vec<u8>),
+    Disk { at: u64, len: usize },
+}
+
+/// The inbox file, in the metadir: state frames that arrived while the
+/// inbox held `-inbox-mem` bytes already. A network thread appends and
+/// never waits; a worker reads a frame back when it takes it. Emptied each
+/// time no frame in it is left to read.
+struct Spill {
+    path: PathBuf,
+    file: Option<Arc<File>>,
+    /// where the next frame goes
+    end: u64,
+    /// frames written and not yet read back
+    pending: u64,
+    /// this level's, for its report
+    frames: u64,
+    bytes: u64,
+}
+
 #[derive(Default)]
 struct Inbox {
-    /// state frames' payloads, from every peer
-    frames: VecDeque<Vec<u8>>,
+    /// state frames, from every peer
+    frames: VecDeque<Held>,
     /// per peer: the last level it has sent all of its states for
     done: Vec<u64>,
     /// everything else, for the main thread: (peer, kind, payload)
@@ -109,6 +138,12 @@ pub struct Net {
     seen: OnceLock<Arc<FpSet>>,
     /// per worker: answers to its batches of keys, (peer, bits)
     answers: Vec<(Mutex<VecDeque<(usize, Vec<u8>)>>, Condvar)>,
+    /// bytes of received state frames held in memory, its limit, and the
+    /// most this level
+    in_mem: AtomicUsize,
+    in_limit: usize,
+    in_peak: AtomicUsize,
+    spill: Mutex<Spill>,
 }
 
 fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -170,8 +205,9 @@ impl Net {
     /// to each, and wait until every peer has connected to us. The wait
     /// starts after the lookups, so a slow resolver does not use it up.
     /// `hash`: the sources'; nodes that loaded different specs or cfgs
-    /// refuse each other.
-    pub fn start(me: usize, addrs: &[String], hash: u64, nvars: usize, workers: usize) -> R<Arc<Net>> {
+    /// refuse each other. `metadir` holds the inbox file, made only once
+    /// the inbox holds `inbox_mem` bytes.
+    pub fn start(me: usize, addrs: &[String], hash: u64, nvars: usize, workers: usize, metadir: &Path, inbox_mem: usize) -> R<Arc<Net>> {
         let n = addrs.len();
         if !(2..=256).contains(&n) || me >= n {
             return Err(format!("-cluster: node {me} of {n} (2 to 256 nodes)"));
@@ -193,6 +229,10 @@ impl Net {
             senders: Mutex::new(Vec::new()),
             seen: OnceLock::new(),
             answers: (0..workers.max(1)).map(|_| (Mutex::new(VecDeque::new()), Condvar::new())).collect(),
+            in_mem: AtomicUsize::new(0),
+            in_limit: inbox_mem,
+            in_peak: AtomicUsize::new(0),
+            spill: Mutex::new(Spill { path: metadir.join(format!("inbox-node{me}")), file: None, end: 0, pending: 0, frames: 0, bytes: 0 }),
         });
         let deadline = Instant::now() + Duration::from_secs(START_SECS);
         // accept every peer's connection while connecting to theirs
@@ -322,7 +362,14 @@ impl Net {
             };
             match kind {
                 STATES => {
-                    self.inbox.lock().unwrap().frames.push_back(p);
+                    let held = match self.hold(p) {
+                        Ok(h) => h,
+                        Err(e) => {
+                            self.lost(peer, format!("the inbox file: {e}"));
+                            return;
+                        }
+                    };
+                    self.inbox.lock().unwrap().frames.push_back(held);
                     self.frames_cv.notify_one();
                 }
                 ASK => {
@@ -383,6 +430,73 @@ impl Net {
         }
     }
 
+    /// A state frame just received: kept in memory while the inbox holds
+    /// less than its limit, else appended to the inbox file. Never waits on
+    /// the workers, who may be waiting for an answer on this connection.
+    fn hold(&self, p: Vec<u8>) -> std::io::Result<Held> {
+        let len = p.len();
+        if self.in_mem.load(Ordering::Relaxed) + len <= self.in_limit {
+            let now = self.in_mem.fetch_add(len, Ordering::Relaxed) + len;
+            self.in_peak.fetch_max(now, Ordering::Relaxed);
+            return Ok(Held::Mem(p));
+        }
+        let mut s = self.spill.lock().unwrap();
+        if s.file.is_none() {
+            if let Some(dir) = s.path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            let f = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&s.path)?;
+            s.file = Some(Arc::new(f));
+        }
+        let at = s.end;
+        s.file.as_ref().unwrap().write_all_at(&p, at)?;
+        s.end += len as u64;
+        s.pending += 1;
+        s.frames += 1;
+        s.bytes += len as u64;
+        Ok(Held::Disk { at, len })
+    }
+
+    /// A frame taken from the inbox: its payload, from memory or read back
+    /// from the inbox file, which is emptied once no frame in it is left.
+    fn take(&self, h: Held) -> std::io::Result<Vec<u8>> {
+        match h {
+            Held::Mem(p) => {
+                self.in_mem.fetch_sub(p.len(), Ordering::Relaxed);
+                Ok(p)
+            }
+            Held::Disk { at, len } => {
+                // read outside the lock: the file is emptied only once no
+                // frame is pending, and this one still is
+                let f = self.spill.lock().unwrap().file.clone().ok_or(std::io::Error::other("no inbox file"))?;
+                let mut p = vec![0u8; len];
+                f.read_exact_at(&mut p, at)?;
+                let mut s = self.spill.lock().unwrap();
+                s.pending -= 1;
+                if s.pending == 0 {
+                    f.set_len(0)?;
+                    s.end = 0;
+                }
+                Ok(p)
+            }
+        }
+    }
+
+    /// `take`, for a worker: a failure to read the inbox file stops the
+    /// search on every node.
+    fn taken(&self, h: Held) -> Option<(Vec<u8>, u64)> {
+        match self.take(h) {
+            Ok(p) => Some(split_block(p)),
+            Err(e) => {
+                // tell the others first: `lost` sets the flag that
+                // `raise_abort` would take for done already
+                self.raise_abort();
+                self.lost(self.me, format!("the inbox file: {e}"));
+                None
+            }
+        }
+    }
+
     /// Queue a frame for `peer`; a state frame waits while too many bytes
     /// are queued for it already.
     fn push(&self, peer: usize, f: Vec<u8>, counted: bool) {
@@ -434,7 +548,8 @@ impl Net {
     /// A block of states sent for this node's queue, if one has arrived:
     /// (the states, encoded, and how many).
     pub fn try_frame(&self) -> Option<(Vec<u8>, u64)> {
-        self.inbox.lock().unwrap().frames.pop_front().map(split_block)
+        let h = self.inbox.lock().unwrap().frames.pop_front()?;
+        self.taken(h)
     }
 
     /// The next block of `level` sent for this node's queue; None once
@@ -442,8 +557,9 @@ impl Net {
     pub fn next_frame(&self, level: u64) -> Option<(Vec<u8>, u64)> {
         let mut g = self.inbox.lock().unwrap();
         loop {
-            if let Some(f) = g.frames.pop_front() {
-                return Some(split_block(f));
+            if let Some(h) = g.frames.pop_front() {
+                drop(g);
+                return self.taken(h);
             }
             if g.dead.is_some() || self.peers().all(|p| g.done[p] >= level) {
                 return None;
@@ -485,6 +601,7 @@ impl Net {
     /// all whether there is another. A level goes on while any node queued
     /// a state for it and none failed.
     pub fn barrier(&self, s: &Summary, failure: Option<Failure>) -> R<Decision> {
+        self.report_inbox();
         let mut p = Vec::new();
         for x in [s.queued, s.on_disk, s.generated, s.distinct] {
             p.extend_from_slice(&x.to_le_bytes());
@@ -516,6 +633,20 @@ impl Net {
             self.push(q, frame(if go { CONTINUE } else { STOP }, &[]), false);
         }
         Ok(Decision { go, totals, failure })
+    }
+
+    /// The end of a level, when frames went to the inbox file: how many, and
+    /// the most the inbox held in memory.
+    fn report_inbox(&self) {
+        let (frames, bytes) = {
+            let mut s = self.spill.lock().unwrap();
+            (std::mem::take(&mut s.frames), std::mem::take(&mut s.bytes))
+        };
+        let peak = self.in_peak.swap(self.in_mem.load(Ordering::Relaxed), Ordering::Relaxed);
+        if frames > 0 {
+            let mb = |b: u64| b as f64 / (1u64 << 20) as f64;
+            eprintln!("tla-mc: node {}: inbox: {frames} frames ({:.1} MB) went to the inbox file this level, at most {:.1} MB held in memory", self.me, mb(bytes), mb(peak as u64));
+        }
     }
 
     /// Node 0, after the search: the trace record at `idx`, wherever it is.
@@ -568,6 +699,10 @@ impl Net {
         }
         for h in self.senders.lock().unwrap().drain(..) {
             let _ = h.join();
+        }
+        let s = self.spill.lock().unwrap();
+        if s.file.is_some() {
+            let _ = std::fs::remove_file(&s.path);
         }
     }
 }
@@ -783,6 +918,72 @@ mod tests {
         let bad = ["127.0.0.1:7001", "127.0.0.1"].map(String::from);
         let e = resolve(&bad, 0).unwrap_err();
         assert!(e.starts_with("-cluster: 127.0.0.1: "), "{e}");
+    }
+
+    /// A node's network state with no peers connected: enough for the inbox.
+    fn net_without_peers(dir: &Path, inbox_mem: usize) -> Net {
+        Net {
+            me: 1,
+            n: 2,
+            nvars: 1,
+            out: (0..2).map(|_| Outq { q: Mutex::new((VecDeque::new(), 0)), cv: Condvar::new() }).collect(),
+            inbox: Mutex::new(Inbox { done: vec![0; 2], ..Default::default() }),
+            frames_cv: Condvar::new(),
+            ctl_cv: Condvar::new(),
+            abort: AtomicBool::new(false),
+            finished: AtomicUsize::new(0),
+            closing: AtomicBool::new(false),
+            senders: Mutex::new(Vec::new()),
+            seen: OnceLock::new(),
+            answers: Vec::new(),
+            in_mem: AtomicUsize::new(0),
+            in_limit: inbox_mem,
+            in_peak: AtomicUsize::new(0),
+            spill: Mutex::new(Spill { path: dir.join("inbox-node1"), file: None, end: 0, pending: 0, frames: 0, bytes: 0 }),
+        }
+    }
+
+    #[test]
+    fn inbox_past_its_limit_goes_to_the_file_and_comes_back_whole() {
+        let dir = std::env::temp_dir().join(format!("tla-mc-inbox-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let net = net_without_peers(&dir, 100);
+        let frame_of = |tag: u8, len: usize| (0..len).map(|i| tag.wrapping_add(i as u8)).collect::<Vec<u8>>();
+        // 60 + 30 fit in 100 bytes, 50 and 70 do not, and 10 fills it exactly
+        let sizes = [60, 30, 50, 70, 10];
+        let held: Vec<Held> = sizes.iter().enumerate().map(|(t, &len)| net.hold(frame_of(t as u8, len)).unwrap()).collect();
+        let kinds: Vec<bool> = held.iter().map(|h| matches!(h, Held::Disk { .. })).collect();
+        assert_eq!(kinds, [false, false, true, true, false]);
+        assert_eq!(net.in_mem.load(Ordering::Relaxed), 100);
+        assert!(dir.join("inbox-node1").exists(), "the inbox file is made at the first frame past the limit");
+        // taken in another order than they came, each one whole
+        let mut held: Vec<(usize, Held)> = held.into_iter().enumerate().collect();
+        held.reverse();
+        held.swap(0, 2);
+        for (t, h) in held {
+            assert_eq!(net.take(h).unwrap(), frame_of(t as u8, sizes[t]), "frame {t}");
+        }
+        assert_eq!(net.in_mem.load(Ordering::Relaxed), 0);
+        // nothing pending: the file is emptied and the next frame goes at its start
+        assert_eq!(std::fs::metadata(dir.join("inbox-node1")).unwrap().len(), 0);
+        for _ in 0..2 {
+            net.hold(frame_of(9, 200)).unwrap();
+        }
+        let s = net.spill.lock().unwrap();
+        assert_eq!((s.end, s.pending, s.frames, s.bytes), (400, 2, 4, 520));
+        drop(s);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_inbox_of_zero_bytes_sends_every_frame_to_the_file() {
+        let dir = std::env::temp_dir().join(format!("tla-mc-inbox-zero-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let net = net_without_peers(&dir, 0);
+        let h = net.hold(vec![1, 2, 3, 4]).unwrap();
+        assert!(matches!(h, Held::Disk { at: 0, len: 4 }));
+        assert_eq!(net.take(h).unwrap(), [1, 2, 3, 4]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
