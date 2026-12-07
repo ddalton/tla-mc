@@ -237,6 +237,14 @@ This is one machine and seven models; the logs are in the results directory, and
   start the search behind a `VIEW` or a fairness subscript. Each is now one walk,
   linear in the spec. Every model that loaded before generates the same code. The
   gate passed on it: the tests, 117 Examples models and the 343 flint entries.
+  0.4.2 bounds what a cluster node holds of the states its peers send
+  ([#15](https://github.com/ddalton/tla-mc/issues/15),
+  [#16](https://github.com/ddalton/tla-mc/pull/16)): a node behind its peers kept
+  them all in memory until it ran out, and the search was lost; past `-inbox-mem`
+  they now go to a file in its metadir. One machine is unchanged. On 25 nodes, a
+  model of 606 M distinct states gave one machine's counts with the default, with
+  one node held to 2 CPUs, and with every frame through the files (367 GB). The
+  gate passed on it: the tests, 117 Examples models and the 343 flint entries.
 - **Its own tests**, several of them checked to fail with the code they guard
   disabled.
 - **On every pull request** ([`gate/`](gate/README.md)): the tests; the 117 Examples
