@@ -470,6 +470,10 @@ impl<'p> Checker<'p> {
                 let n = e.file_name().to_string_lossy().to_string();
                 if n.starts_with("ckpt") {
                     let _ = std::fs::remove_dir_all(e.path());
+                } else if n.starts_with("inbox-node") {
+                    // a cluster node's inbox file: its shutdown removes it, but
+                    // a node that lost a peer never gets there
+                    let _ = std::fs::remove_file(e.path());
                 } else if (n.starts_with("trace-") || n.starts_with("queue-") || n.starts_with("fpset-") || n.starts_with("graph-"))
                     && (n.ends_with(".bin") || n.ends_with(".tmp"))
                 {
