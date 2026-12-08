@@ -22,7 +22,7 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -51,12 +51,21 @@ const OUT_LIMIT: usize = 64 << 20;
 /// (`-inbox-mem`). Workers take frames only between their own blocks, so a
 /// node that falls behind its peers would otherwise hold all they send.
 pub const INBOX_MEM: usize = 1 << 30;
+/// Bytes of successors a node's workers hold by default while their owners
+/// decide whether they are new (`-ask-mem`), each counted as a decoded state
+/// of its level (`store::state_bytes`). OUT_LIMIT bounds only their keys: an owner slow to answer (its
+/// seen set spilled, a busy machine) otherwise filled its askers' memory
+/// with whole states (#18, #19).
+pub const ASK_MEM: usize = 1 << 30;
 /// How long the nodes wait for one another to start.
 const START_SECS: u64 = 180;
+/// The frames' layout, checked at the handshake: 2 since 0.4.3 (a level's
+/// summary carries the seen set's spills); a hello without it is 1.
+const WIRE: u64 = 2;
 
-/// The node of `n` that owns key `fp`: bits of it that neither the seen
-/// set's shards (the top 10) nor its tables (the low ones) use, so each
-/// node's part still spreads over every shard.
+/// The node of `n` that owns key `fp`: bits of it that the seen set's
+/// shards (the top 10) don't use, so each node's part still spreads over
+/// every shard (and a table remixes the whole key, `store::slot`).
 #[inline]
 pub fn owner(fp: u64, n: usize) -> usize {
     ((((fp >> 22) as u32) as u64 * n as u64) >> 32) as usize
@@ -69,6 +78,8 @@ pub struct Summary {
     pub on_disk: u64,
     pub generated: u64,
     pub distinct: u64,
+    /// its seen set's spills so far (`FpSet::spills`)
+    pub spills: u64,
 }
 
 /// Node 0's decision at the end of a level.
@@ -144,6 +155,16 @@ pub struct Net {
     in_limit: usize,
     in_peak: AtomicUsize,
     spill: Mutex<Spill>,
+    /// `-ask-mem`'s bytes; this level's limit on a worker's unanswered
+    /// successors (states); the most one held, and the time workers waited
+    /// for answers at it (ns), this level
+    ask_mem: usize,
+    ask_limit: AtomicUsize,
+    ask_peak: AtomicUsize,
+    ask_wait_ns: AtomicU64,
+    /// TLAMC_ASK_DELAY_US: the network thread sleeps this long before it
+    /// answers each batch of keys (a slow owner, for tests)
+    ask_delay: Option<Duration>,
 }
 
 fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
@@ -177,7 +198,7 @@ fn u64_at(b: &[u8], at: usize) -> R<u64> {
 
 fn hello(me: usize, n: usize, hash: u64, nvars: usize) -> Vec<u8> {
     let mut p = Vec::new();
-    for x in [me as u64, n as u64, hash, nvars as u64] {
+    for x in [me as u64, n as u64, hash, nvars as u64, WIRE] {
         p.extend_from_slice(&x.to_le_bytes());
     }
     frame(HELLO, &p)
@@ -206,8 +227,10 @@ impl Net {
     /// starts after the lookups, so a slow resolver does not use it up.
     /// `hash`: the sources'; nodes that loaded different specs or cfgs
     /// refuse each other. `metadir` holds the inbox file, made only once
-    /// the inbox holds `inbox_mem` bytes.
-    pub fn start(me: usize, addrs: &[String], hash: u64, nvars: usize, workers: usize, metadir: &Path, inbox_mem: usize) -> R<Arc<Net>> {
+    /// the inbox holds `inbox_mem` bytes. `ask_mem`: what the workers may
+    /// hold of the successors they have asked about (`-ask-mem`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn start(me: usize, addrs: &[String], hash: u64, nvars: usize, workers: usize, metadir: &Path, inbox_mem: usize, ask_mem: usize) -> R<Arc<Net>> {
         let n = addrs.len();
         if !(2..=256).contains(&n) || me >= n {
             return Err(format!("-cluster: node {me} of {n} (2 to 256 nodes)"));
@@ -233,6 +256,11 @@ impl Net {
             in_limit: inbox_mem,
             in_peak: AtomicUsize::new(0),
             spill: Mutex::new(Spill { path: metadir.join(format!("inbox-node{me}")), file: None, end: 0, pending: 0, frames: 0, bytes: 0 }),
+            ask_mem,
+            ask_limit: AtomicUsize::new(usize::MAX),
+            ask_peak: AtomicUsize::new(0),
+            ask_wait_ns: AtomicU64::new(0),
+            ask_delay: std::env::var("TLAMC_ASK_DELAY_US").ok().and_then(|v| v.parse().ok()).map(Duration::from_micros),
         });
         let deadline = Instant::now() + Duration::from_secs(START_SECS);
         // accept every peer's connection while connecting to theirs
@@ -251,6 +279,10 @@ impl Net {
                         }
                         if ph != hash || pv != nvars {
                             return Err(format!("-cluster: node {peer} ({from}) loaded different sources (spec or cfg)"));
+                        }
+                        let pw = u64_at(&p, 32).unwrap_or(1);
+                        if pw != WIRE {
+                            return Err(format!("-cluster: node {peer} ({from}) runs a tla-mc with other cluster frames (layout {pw}, this one {WIRE}); every node needs the same tla-mc"));
                         }
                         s.set_read_timeout(None).map_err(|e| e.to_string())?;
                         got.push((peer, s));
@@ -379,6 +411,9 @@ impl Net {
                         self.lost(peer, format!("node {peer} asked about keys before the search began"));
                         return;
                     };
+                    if let Some(d) = self.ask_delay {
+                        std::thread::sleep(d);
+                    }
                     let keys = p.get(4..).unwrap_or_default();
                     let mut a = p[..4].to_vec();
                     a.resize(4 + (keys.len() / 8).div_ceil(8), 0);
@@ -530,9 +565,25 @@ impl Net {
         let _ = self.seen.set(seen);
     }
 
-    /// The main thread, before a level's workers start.
-    pub fn begin_level(&self) {
+    /// The main thread, before a level's workers start: `ask_limit`, the
+    /// successors a worker may hold unanswered this level.
+    pub fn begin_level(&self, ask_limit: usize) {
         self.finished.store(0, Ordering::SeqCst);
+        self.ask_limit.store(ask_limit, Ordering::Relaxed);
+    }
+
+    /// `-ask-mem`, in bytes.
+    pub fn ask_mem(&self) -> usize {
+        self.ask_mem
+    }
+
+    pub fn ask_limit(&self) -> usize {
+        self.ask_limit.load(Ordering::Relaxed)
+    }
+
+    /// A worker waited this long for answers, at its limit.
+    pub fn waited_for_answers(&self, d: Duration) {
+        self.ask_wait_ns.fetch_add(d.as_nanos() as u64, Ordering::Relaxed);
     }
 
     /// A worker is through with its part of `level` and has queued what
@@ -602,8 +653,9 @@ impl Net {
     /// a state for it and none failed.
     pub fn barrier(&self, s: &Summary, failure: Option<Failure>) -> R<Decision> {
         self.report_inbox();
+        self.report_asks();
         let mut p = Vec::new();
-        for x in [s.queued, s.on_disk, s.generated, s.distinct] {
+        for x in [s.queued, s.on_disk, s.generated, s.distinct, s.spills] {
             p.extend_from_slice(&x.to_le_bytes());
         }
         if self.me != 0 {
@@ -622,8 +674,9 @@ impl Net {
             totals.on_disk += u64_at(&p, 8)?;
             totals.generated += u64_at(&p, 16)?;
             totals.distinct += u64_at(&p, 24)?;
-            if p.len() > 32 {
-                fails.push((peer, decode_failure(&p[32..], self.nvars)?));
+            totals.spills += u64_at(&p, 32)?;
+            if p.len() > 40 {
+                fails.push((peer, decode_failure(&p[40..], self.nvars)?));
             }
         }
         fails.sort_by_key(|(peer, _)| *peer);
@@ -646,6 +699,21 @@ impl Net {
         if frames > 0 {
             let mb = |b: u64| b as f64 / (1u64 << 20) as f64;
             eprintln!("tla-mc: node {}: inbox: {frames} frames ({:.1} MB) went to the inbox file this level, at most {:.1} MB held in memory", self.me, mb(bytes), mb(peak as u64));
+        }
+    }
+
+    /// The end of a level, when workers waited at their limit for answers
+    /// (`-ask-mem`): how long in all, and the most one held.
+    fn report_asks(&self) {
+        let ns = self.ask_wait_ns.swap(0, Ordering::Relaxed);
+        let peak = self.ask_peak.swap(0, Ordering::Relaxed);
+        if ns > 0 {
+            eprintln!(
+                "tla-mc: node {}: asks: workers waited {:.1}s in all this level for their peers' answers, at {} unanswered successors a worker (-ask-mem); the most one held: {peak}",
+                self.me,
+                ns as f64 / 1e9,
+                self.ask_limit()
+            );
         }
     }
 
@@ -727,6 +795,8 @@ pub struct Outgoing {
     batch: usize,
     filling: Vec<Vec<Pending>>,
     asked: Vec<VecDeque<Vec<Pending>>>,
+    /// the successors in `asked`
+    held: usize,
     new: Vec<Vec<(u64, State)>>,
     keys: Vec<u8>,
 }
@@ -735,7 +805,12 @@ impl Outgoing {
     /// For worker `w`, `batch` states (or keys) to a message.
     pub fn new(net: &Net, w: usize, batch: usize) -> Outgoing {
         let n = net.n;
-        Outgoing { w, batch, filling: (0..n).map(|_| Vec::new()).collect(), asked: (0..n).map(|_| VecDeque::new()).collect(), new: vec![Vec::new(); n], keys: Vec::new() }
+        Outgoing { w, batch, filling: (0..n).map(|_| Vec::new()).collect(), asked: (0..n).map(|_| VecDeque::new()).collect(), held: 0, new: vec![Vec::new(); n], keys: Vec::new() }
+    }
+
+    /// Successors asked about and not answered yet.
+    pub fn held(&self) -> usize {
+        self.held
     }
 
     /// A successor that node `to` owns.
@@ -755,6 +830,8 @@ impl Outgoing {
         self.keys.extend_from_slice(&(self.w as u32).to_le_bytes());
         b.iter().for_each(|s| self.keys.extend_from_slice(&s.fp.to_le_bytes()));
         net.push(to, frame(ASK, &self.keys), true);
+        self.held += b.len();
+        net.ask_peak.fetch_max(self.held, Ordering::Relaxed);
         self.asked[to].push_back(b);
     }
 
@@ -785,6 +862,7 @@ impl Outgoing {
             if bits.len() != b.len().div_ceil(8) {
                 return Err(format!("cluster: node {from} answered for {} keys, {} were asked", bits.len() * 8, b.len()));
             }
+            self.held -= b.len();
             out.extend(b.into_iter().enumerate().filter(|(i, _)| bits[i / 8] & (1 << (i % 8)) != 0).map(|(_, s)| (from, s)));
         }
         Ok(())
@@ -940,6 +1018,11 @@ mod tests {
             in_limit: inbox_mem,
             in_peak: AtomicUsize::new(0),
             spill: Mutex::new(Spill { path: dir.join("inbox-node1"), file: None, end: 0, pending: 0, frames: 0, bytes: 0 }),
+            ask_mem: ASK_MEM,
+            ask_limit: AtomicUsize::new(usize::MAX),
+            ask_peak: AtomicUsize::new(0),
+            ask_wait_ns: AtomicU64::new(0),
+            ask_delay: None,
         }
     }
 

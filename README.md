@@ -63,6 +63,7 @@ tla-mc -compile -workers 8 -config MCPaxos.cfg MCPaxos.tla
 | `-fpmem MB`, `-queue-mem MB` | memory for the seen set and the BFS queue before they spill to disk; the defaults are below |
 | `-cluster HOST:PORT,...`, `-node K` | one search over several machines, each started with the same list and its own place in it ([below](#on-a-cluster)) |
 | `-inbox-mem MB` | on a cluster, memory for the states a node's peers have sent and its workers not yet taken, before they go to a file in the metadir (default 1024 MB) |
+| `-ask-mem MB` | on a cluster, memory for the successors a node's workers have asked their owners about and have no answer for, each counted as a decoded state of its level; past it a worker waits for answers (default 1024 MB) |
 | `-engine interp\|closure` | the evaluator when not compiled |
 | `-codegen DIR` | write the generated checker's crate to `DIR` and stop |
 | `-version` | print the version |
@@ -175,6 +176,21 @@ hold all they send until it ran out of memory, so:
   It then lags on disk, and the level barrier waits for it.
 - A line on stderr says, for each level where that happened, how much went to
   the file.
+
+**A node slow to answer.** A worker keeps each successor it has asked an owner
+about, a whole state, until the answer comes. An owner slow to answer (a busy
+machine, or a seen set past `-fpmem` that reads disk for its peers' keys) once
+left every node holding them by the gigabyte, so:
+
+- A node's workers hold about `-ask-mem` (1024 MB) of them.
+- Past that each waits for answers before it expands more, and the cluster
+  slows down instead. A worker looks between blocks of up to 256 states, so it
+  can go a block past.
+- A line on stderr says, for each level where a worker waited, how long.
+
+**The seen set's memory.** Each node says at the start how many fingerprints
+its seen set holds in memory, and when it first spills. Node 0's progress line
+counts the spills of every node.
 
 How it works: [`docs/DESIGN.md`](docs/DESIGN.md#across-machines--cluster).
 

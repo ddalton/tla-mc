@@ -8,7 +8,7 @@
 //!  - a checkpoint (fingerprints, the level about to be expanded, the
 //!    trace logs' lengths) lets a killed run resume.
 
-use crate::value::{same, Func, Value, R};
+use crate::value::{same, Func, Lazy, Value, R};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
@@ -67,28 +67,45 @@ const SHARDS: usize = 1024;
 const BLOCK: usize = 128;
 
 /// Open addressing over u64; 0 marks an empty slot (a fingerprint of 0 is
-/// stored as 1, as TLC folds its own reserved value).
+/// stored as 1, as TLC folds its own reserved value). A table may have any
+/// number of slots, so its last growth stops at the memory budget, not at
+/// the power of two under it (#19: `-fpmem 16000` held 2^20 slots a shard,
+/// half of what it allowed).
 struct Table {
     t: Vec<u64>,
     n: usize,
 }
 
+/// The slot key `fp` starts at in a table of `len`: a multiply-shift of
+/// the key remixed. The shard is picked by the key's top bits and a
+/// cluster node by its middle ones, so a shard's keys on one node share
+/// those bits; the remix spreads them by all of theirs.
+#[inline]
+fn slot(fp: u64, len: usize) -> usize {
+    ((fp.wrapping_mul(0xD6E8_FEB8_6659_FD93) as u128 * len as u128) >> 64) as usize
+}
+
 impl Table {
-    fn insert_new(&mut self, fp: u64) {
-        if (self.n + 1) * 4 > self.t.len() * 3 {
-            self.grow();
+    /// Insert `fp`, not in the table yet, growing toward `max_len` slots
+    /// (FpSet spills a shard at `max_len` before it gets here).
+    fn insert_new(&mut self, fp: u64, max_len: usize) {
+        if (self.n + 1) * 4 > self.t.len() * 3 && self.t.len() < max_len {
+            self.grow(max_len);
         }
-        let mask = self.t.len() - 1;
-        let mut i = fp as usize & mask;
+        let len = self.t.len();
+        let mut i = slot(fp, len);
         while self.t[i] != 0 {
-            i = (i + 1) & mask;
+            i += 1;
+            if i == len {
+                i = 0;
+            }
         }
         self.t[i] = fp;
         self.n += 1;
     }
     fn contains(&self, fp: u64) -> bool {
-        let mask = self.t.len() - 1;
-        let mut i = fp as usize & mask;
+        let len = self.t.len();
+        let mut i = slot(fp, len);
         loop {
             let x = self.t[i];
             if x == fp {
@@ -97,22 +114,26 @@ impl Table {
             if x == 0 {
                 return false;
             }
-            i = (i + 1) & mask;
+            i += 1;
+            if i == len {
+                i = 0;
+            }
         }
     }
-    fn grow(&mut self) {
-        let cap = (self.t.len() * 2).max(1024);
+    fn grow(&mut self, max_len: usize) {
+        let cap = (self.t.len() * 2).clamp(1024, max_len.max(1024));
         let old = std::mem::replace(&mut self.t, vec![0; cap]);
         self.n = 0;
         for fp in old {
             if fp != 0 {
-                self.insert_new(fp);
+                self.insert_new(fp, max_len);
             }
         }
     }
-    /// Would the next insert grow the table past `max_len` slots?
+    /// Is the table at `max_len` slots and 3/4 full, so the next insert
+    /// would grow it past that?
     fn full(&self, max_len: usize) -> bool {
-        (self.n + 1) * 4 > self.t.len() * 3 && self.t.len() * 2 > max_len
+        (self.n + 1) * 4 > self.t.len() * 3 && self.t.len() >= max_len
     }
 }
 
@@ -129,7 +150,7 @@ struct Run {
 }
 
 /// The filter's bit positions for fp: slices of a remix of it (the shard
-/// and the table already use fp's own high and low bits).
+/// uses fp's own high bits, and the table another remix, `slot`).
 #[inline]
 fn probes(fp: u64, nbits: u64) -> [u64; 4] {
     let h = fp.wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -206,14 +227,28 @@ impl Default for FpSet {
     }
 }
 
+/// The most slots one shard's table may hold within `mem_bytes` in all.
+fn max_len(mem_bytes: u64) -> usize {
+    (mem_bytes / SHARDS as u64 / 8).clamp(1024, usize::MAX as u64 / 2) as usize
+}
+
+/// What a seen set of `mem_bytes` holds in memory before its first spill
+/// (every shard fills alike): the fingerprints, and the bytes of its
+/// tables then. None for no budget.
+pub fn fp_capacity(mem_bytes: u64) -> Option<(u64, u64)> {
+    (mem_bytes != u64::MAX).then(|| {
+        let len = max_len(mem_bytes) as u64;
+        (SHARDS as u64 * (len * 3 / 4), SHARDS as u64 * len * 8)
+    })
+}
+
 impl FpSet {
     /// `mem_bytes`: what the in-memory tables may use in all; past it,
     /// shards spill to sorted files in `dir`.
     pub fn new(mem_bytes: u64, dir: PathBuf) -> FpSet {
-        let per = (mem_bytes / SHARDS as u64 / 8).max(1024);
         FpSet {
             shards: (0..SHARDS).map(|_| Mutex::new(Shard { mem: Table { t: vec![0; 1024], n: 0 }, run: Run::default() })).collect(),
-            max_len: per.min(usize::MAX as u64 / 2) as usize,
+            max_len: max_len(mem_bytes),
             dir,
             spills: AtomicU64::new(0),
         }
@@ -221,7 +256,7 @@ impl FpSet {
 
     #[inline]
     fn shard(&self, fp: u64) -> &Mutex<Shard> {
-        // high bits pick the shard; the table itself uses the low bits
+        // high bits pick the shard; the table remixes the whole key (`slot`)
         &self.shards[(fp >> 54) as usize % SHARDS]
     }
 
@@ -236,7 +271,7 @@ impl FpSet {
         if s.mem.full(self.max_len) {
             self.spill(i, &mut s)?;
         }
-        s.mem.insert_new(fp);
+        s.mem.insert_new(fp, self.max_len);
         Ok(true)
     }
 
@@ -511,6 +546,23 @@ pub(crate) fn get_var(b: &[u8], pos: &mut usize) -> R<u64> {
         }
         shift += 7;
     }
+}
+
+/// The bytes a decoded state keeps in memory: its slots, and every value
+/// they point to (with each Arc's two counts), counted as its own though
+/// it may share them. What a held state costs, at most.
+pub fn state_bytes(st: &[Value]) -> usize {
+    fn heap(v: &Value) -> usize {
+        const ARC: usize = 2 * std::mem::size_of::<usize>();
+        let all = |xs: &[Value]| std::mem::size_of_val(xs) + xs.iter().map(heap).sum::<usize>();
+        match v {
+            Value::Set(xs) | Value::Seq(xs) => ARC + all(xs),
+            Value::Func(f) => ARC + std::mem::size_of::<Func>() + ARC + all(&f.keys) + all(&f.vals),
+            Value::Lazy(_) => ARC + std::mem::size_of::<Lazy>(),
+            _ => 0,
+        }
+    }
+    std::mem::size_of_val(st) + st.iter().map(heap).sum::<usize>()
 }
 
 pub fn encode(v: &Value, out: &mut Vec<u8>) {
@@ -853,6 +905,18 @@ impl Level {
     pub fn len(&self) -> u64 {
         self.mem.iter().map(|b| b.count).sum::<u64>() + self.blocks.iter().map(|b| b.count).sum::<u64>()
     }
+    /// What one of its states takes in memory decoded (`state_bytes`), on
+    /// average over the first few of its first block; None if it has none.
+    pub fn state_mem(&self, nvars: usize) -> R<Option<u64>> {
+        let mut out = Vec::new();
+        if !self.mem.is_empty() {
+            self.read_mem(0, nvars, &mut out)?;
+        } else if let Some(b) = self.blocks.first() {
+            self.read(b, nvars, &mut out)?;
+        }
+        let n = out.len().min(64);
+        Ok((n > 0).then(|| out[..n].iter().map(|(_, s)| state_bytes(s) as u64).sum::<u64>() / n as u64))
+    }
     /// Append states as one block in memory.
     pub fn push_mem(&mut self, states: &[(u64, State)]) {
         if states.is_empty() {
@@ -1179,6 +1243,89 @@ pub fn recover(meta: &Meta, source_hash: u64, nvars: usize, fps: &FpSet, trace: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Distinct keys, all in shard 0 (the top 10 bits clear).
+    fn keys(n: usize) -> Vec<u64> {
+        let mut x = 0x2545_F491_4F6C_DD1Du64;
+        (0..n)
+            .map(|_| {
+                // splitmix64
+                x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+                let mut z = x;
+                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                ((z ^ (z >> 31)) >> 10).max(1)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_shard_fills_to_its_budget_not_to_the_power_of_two_under_it() {
+        // 1500 slots a shard: the tables went to 1024 and spilled at 768
+        let mem = (SHARDS * 8 * 1500) as u64;
+        assert_eq!(fp_capacity(mem), Some((SHARDS as u64 * 1125, mem)));
+        let dir = std::env::temp_dir().join(format!("tla-mc-fpset-test-{}", std::process::id()));
+        let fps = FpSet::new(mem, dir.clone());
+        let ks = keys(1126);
+        for &k in &ks[..1125] {
+            assert!(fps.insert(k).unwrap());
+        }
+        assert_eq!(fps.spills.load(Ordering::Relaxed), 0, "1125 keys fill 3/4 of 1500 slots");
+        assert_eq!(fps.shards[0].lock().unwrap().mem.t.len(), 1500);
+        // the next one spills the shard; every key is still there, once
+        assert!(fps.insert(ks[1125]).unwrap());
+        assert_eq!(fps.spills.load(Ordering::Relaxed), 1);
+        for &k in &ks {
+            assert!(fps.contains(k).unwrap());
+            assert!(!fps.insert(k).unwrap());
+        }
+        assert_eq!(fps.len(), 1126);
+        drop(fps);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_states_bytes_are_its_slots_and_everything_they_point_to() {
+        let v = std::mem::size_of::<Value>();
+        let arc = 2 * std::mem::size_of::<usize>();
+        let ints = |n: i64| -> Arc<[Value]> { (0..n).map(Value::Int).collect::<Vec<_>>().into() };
+        let f = Value::Func(Arc::new(Func { keys: ints(2), vals: ints(2).to_vec().into() }));
+        let st = [Value::Int(7), Value::Set(ints(3)), f];
+        let want = 3 * v + (arc + 3 * v) + (arc + std::mem::size_of::<Func>() + arc + 2 * v + 2 * v);
+        assert_eq!(state_bytes(&st), want);
+        // the flint models' 89 variables of small values: over 2 KB decoded,
+        // where they encode to a few hundred bytes
+        assert_eq!(state_bytes(&vec![Value::Bool(false); 89]), 89 * v);
+        assert!(89 * v > 2000);
+    }
+
+    #[test]
+    fn the_budget_of_the_flint_runs() {
+        // -fpmem 16000 now fills its 16 GB; 16384 and 32768 as before
+        let mb = |m: u64| m << 20;
+        assert_eq!(fp_capacity(mb(16000)).unwrap().0, 1024 * 1_536_000);
+        assert_eq!(fp_capacity(mb(16384)).unwrap().0, 1024 * 1_572_864);
+        assert_eq!(fp_capacity(mb(32768)).unwrap().0, 1024 * 3_145_728);
+        assert_eq!(fp_capacity(u64::MAX), None);
+    }
+
+    #[test]
+    fn keys_that_differ_only_in_their_low_bits_spread_over_the_table() {
+        // a shard's keys on one cluster node share their top and middle
+        // bits: probes stay short at 3/4 full
+        let mut t = Table { t: vec![0; 1024], n: 0 };
+        let base = 0x0001_2345_u64 << 40;
+        let ks: Vec<u64> = (1..=1100u64).map(|x| base | x << 3).collect();
+        for &k in &ks {
+            t.insert_new(k, 1500);
+        }
+        assert_eq!(t.t.len(), 1500);
+        let len = t.t.len();
+        let probes: usize = ks.iter().map(|&k| (t.t.iter().position(|&x| x == k).unwrap() + len - slot(k, len)) % len + 1).sum();
+        assert!(probes < ks.len() * 4, "{probes} probes for {} keys", ks.len());
+        assert!(ks.iter().all(|&k| t.contains(k)));
+        assert!(!t.contains(base | 1 << 3 | 1));
+    }
 
     #[test]
     fn encode_decode_round_trip_with_long_spans() {
