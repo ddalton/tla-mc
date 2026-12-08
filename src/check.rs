@@ -332,7 +332,7 @@ impl<'p> Checker<'p> {
     /// A cluster node's failure before its first level, reported at the
     /// first barrier as any other node's would be at the end of a level.
     fn bail_cluster(&self, net: &crate::cluster::Net, seen: &FpSet, generated: u64, depth: usize, failure: Option<Failure>) -> (Outcome, Option<Failure>) {
-        let s = crate::cluster::Summary { queued: 0, on_disk: 0, generated, distinct: seen.len() as u64 };
+        let s = crate::cluster::Summary { queued: 0, on_disk: 0, generated, distinct: seen.len() as u64, spills: seen.spills.load(Ordering::Relaxed) };
         match net.barrier(&s, failure) {
             Ok(d) => (Outcome { generated: d.totals.generated, distinct: d.totals.distinct as usize, depth, failure: None }, d.failure),
             Err(e) => (Outcome { generated, distinct: seen.len(), depth, failure: None }, Some(Failure::Eval(e, None))),
@@ -587,7 +587,7 @@ impl<'p> Checker<'p> {
         // has states to expand
         let mut totals: Option<crate::cluster::Summary> = None;
         if let Some(net) = &self.net {
-            let s = crate::cluster::Summary { queued: frontier.len(), on_disk: 0, generated, distinct: seen.len() as u64 };
+            let s = crate::cluster::Summary { queued: frontier.len(), on_disk: 0, generated, distinct: seen.len() as u64, spills: seen.spills.load(Ordering::Relaxed) };
             match net.barrier(&s, None) {
                 Ok(d) if d.go => totals = Some(d.totals),
                 Ok(d) => return (Outcome { generated: d.totals.generated, distinct: d.totals.distinct as usize, depth, failure: None }, d.failure),
@@ -603,6 +603,7 @@ impl<'p> Checker<'p> {
         let ckpt_every = Duration::from_secs(self.disk.checkpoint_secs);
         let mut last_ckpt = Instant::now();
         let mut next_live_check = 1000usize;
+        let mut spilled = false;
         // a cluster node goes on while any node has states left: node 0
         // says when the search is over
         while self.net.is_some() || !frontier.is_empty() {
@@ -642,7 +643,13 @@ impl<'p> Checker<'p> {
             let busy_ns = AtomicU64::new(0);
             let busy = &busy_ns;
             if let Some(net) = &self.net {
-                net.begin_level();
+                // the successors a worker may hold unanswered: its share of
+                // -ask-mem, by what a state of this level takes decoded (a
+                // successor is one, held with its key, parent and changes),
+                // and never under a few batches
+                let state = frontier.state_mem(nvars).ok().flatten().unwrap_or(0);
+                let per = state + std::mem::size_of::<crate::cluster::Pending>() as u64;
+                net.begin_level(((net.ask_mem() as u64 / self.workers as u64 / per) as usize).max(4 * BATCH));
             }
             std::thread::scope(|s| {
                 for w in 0..self.workers {
@@ -825,23 +832,38 @@ impl<'p> Checker<'p> {
                             }
                             // answers about the keys this worker asked, and states
                             // other nodes sent for this one's queue: between
-                            // blocks, so they are not held up
+                            // blocks, so they are not held up. Past its limit of
+                            // successors unanswered (-ask-mem) the worker waits
+                            // for answers before it expands more, so an owner slow
+                            // to answer slows its askers instead of filling their
+                            // memory (network threads never wait on workers, so
+                            // the answers come)
                             if let Some(net) = &self.net {
-                                if let Err(e) = outgoing.borrow_mut().as_mut().unwrap().answers(net, false, &mut claimed) {
-                                    fail(Failure::Eval(e, None));
-                                    break 'outer;
-                                }
-                                for c in claimed.drain(..) {
-                                    if let Some(f) = handle(0, &[], Some(c)) {
-                                        fail(f);
-                                        break 'outer;
-                                    }
-                                }
-                                while let Some((block, n)) = net.try_frame() {
-                                    if let Err(e) = writer.push_encoded(block, n) {
+                                let mut waited: Option<Instant> = None;
+                                loop {
+                                    if let Err(e) = outgoing.borrow_mut().as_mut().unwrap().answers(net, waited.is_some(), &mut claimed) {
                                         fail(Failure::Eval(e, None));
                                         break 'outer;
                                     }
+                                    for c in claimed.drain(..) {
+                                        if let Some(f) = handle(0, &[], Some(c)) {
+                                            fail(f);
+                                            break 'outer;
+                                        }
+                                    }
+                                    while let Some((block, n)) = net.try_frame() {
+                                        if let Err(e) = writer.push_encoded(block, n) {
+                                            fail(Failure::Eval(e, None));
+                                            break 'outer;
+                                        }
+                                    }
+                                    if stop.load(Ordering::Relaxed) || outgoing.borrow().as_ref().unwrap().held() <= net.ask_limit() {
+                                        break;
+                                    }
+                                    waited.get_or_insert_with(Instant::now);
+                                }
+                                if let Some(t) = waited {
+                                    net.waited_for_answers(t.elapsed());
                                 }
                             }
                             // a block (up to BATCH states) at a time, from
@@ -918,6 +940,14 @@ impl<'p> Checker<'p> {
                 let wall = lvl_t0.elapsed().as_secs_f64();
                 eprintln!("level {depth}: {} states, wall {:.1} ms, workers busy {:.0}%", frontier.len(), wall * 1e3, busy_ns.load(Ordering::Relaxed) as f64 / 1e9 / (wall * self.workers as f64) * 100.0);
             }
+            // the first spill: from here a key the Bloom filter can't rule
+            // out is a read from disk (on a cluster, in the network thread
+            // that answers the peers' asks)
+            if !spilled && seen.spills.load(Ordering::Relaxed) > 0 {
+                spilled = true;
+                let who = self.net.as_ref().map_or(String::new(), |n| format!("node {}: ", n.me));
+                eprintln!("tla-mc: {who}the seen set went past its memory (-fpmem) in level {depth}: its shards spill to the metadir from here, and a key the Bloom filter can't rule out is a read from disk");
+            }
             if let Some(net) = &self.net {
                 // every node reports the level; node 0 decides whether
                 // there is another, and which failure, if any, stops it
@@ -927,6 +957,7 @@ impl<'p> Checker<'p> {
                     on_disk: frontier.blocks.iter().map(|b| b.count).sum(),
                     generated: gen_total.load(Ordering::Relaxed),
                     distinct: seen.len() as u64,
+                    spills: seen.spills.load(Ordering::Relaxed),
                 };
                 let ours = failure.lock().unwrap().take();
                 match net.barrier(&s, ours) {
@@ -947,9 +978,10 @@ impl<'p> Checker<'p> {
                     last_report = Instant::now();
                     let t = totals.as_ref().unwrap();
                     eprintln!(
-                        "progress: depth {depth}, {} generated, {} distinct, {} on queue ({} on disk), {:.1}s ({} nodes)",
+                        "progress: depth {depth}, {} generated, {} distinct ({} fingerprint spills), {} on queue ({} on disk), {:.1}s ({} nodes)",
                         t.generated,
                         t.distinct,
+                        t.spills,
                         t.queued,
                         t.on_disk,
                         t0.elapsed().as_secs_f64(),
