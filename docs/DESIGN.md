@@ -391,9 +391,12 @@ Beyond 4 workers the Mac adds efficiency cores, which add little.
 TLC's layout (`store.rs`):
 
 - the seen set holds **8-byte fingerprints** only (open addressing, 1024
-  shards), in memory up to `-fpmem` (default 1024 MB); past it a shard
-  sorts its table and merges it into its own sorted file (a new file,
-  renamed over the old), keeping in memory only every 128th fingerprint
+  shards), in memory up to `-fpmem` (default 1024 MB): a table doubles
+  until its next size would pass its share, and then grows to that share
+  exactly, its slots indexed by a multiply-shift of the key remixed (to
+  0.4.2 a table had to be a power of two, so `-fpmem 16000` held 8 GB,
+  #19); past it a shard sorts its table and merges it into its own sorted
+  file (a new file, renamed over the old), keeping in memory only every 128th fingerprint
   (for a one-block read) and a Bloom filter (~10 bits, 4 probes) so a new
   fingerprint rarely touches the disk — ~1.3 bytes of RAM per state on
   disk, so a billion states need ~1.3 GB of RAM and 8 GB of disk;
@@ -486,8 +489,9 @@ on every node, and nodes that loaded different sources refuse each other
 at the handshake.
 
 - **Ownership.** Key `fp` belongs to node `owner(fp)`: 32 bits of it that
-  neither the seen set's shards (the top 10) nor its tables (the low ones)
-  use, so each node's part of the set still spreads over all 1024 shards.
+  the seen set's shards (the top 10) don't use, so each node's part of the
+  set still spreads over all 1024 shards. A shard's keys on one node then
+  share those bits too, which is why a table remixes the whole key.
   A node holds the seen set, and the BFS queue, for its own keys only.
 - **A successor another node owns.** Only the owner can say whether it is
   new. The expanding worker batches such successors per owner and sends
@@ -522,7 +526,19 @@ held (1024 MB by default), it appends a state frame to the node's inbox file
 in the metadir and queues only its place; the worker that takes it reads it
 back. The file is emptied each time no frame in it is left to read, and
 removed at the end. (Unbounded, a node behind its peers on a 32-node run grew
-to 106 GB and its machine's watchdog stopped it, losing the run: issue #15.) At start a node listens, looks up all its
+to 106 GB and its machine's watchdog stopped it, losing the run: issue #15.)
+The asker's side is bounded too (0.4.3): a worker keeps each successor it has
+asked about, whole, until its answer comes, and `OUT_LIMIT` counts only the
+keys. A worker holding its share of `-ask-mem` (each counted as a decoded state
+of the level, sampled from its first block with every shared part counted as
+its own, and never under four batches) waits for answers between blocks before it
+expands more; since no network thread waits for a worker, they come. It looks
+only between blocks, so it can pass its share by what one block (up to 256
+states) asks of other nodes, and a batch for each peer: on two nodes, flint's
+`Code_R3f2e2_zombie` (about four successors a state) held at most 2,816 against
+a share of 1,906. (Unbounded,
+on 25 nodes whose seen sets had spilled and read disk for every key not ruled
+out, every checker grew by 22 to 50 GB at once and the runs were lost: #19.) At start a node listens, looks up all its
 peers at once, and only then gives them 180 s to connect. (Looked up one
 after another inside that window, they ran past it on a 39-node lab
 cluster where half the nodes' resolver took 5 s a lookup: 38 lookups,
