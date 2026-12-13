@@ -121,12 +121,53 @@ pub mod rt {
 
 // ---- the constant pool: one walk, shared by generator and runtime --------
 
-fn walk_expr<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Value)) {
-    let bound = |bs: &'e [Bound], f: &mut dyn FnMut(&'e Value)| bs.iter().for_each(|b| walk_expr(&b.set, f));
+/// A constant of the pool: a compound value the program holds, or one a
+/// constructor of constants makes (see `made`).
+enum Kon<'e> {
+    Held(&'e Value),
+    Made(&'e Expr, Value),
+    /// a record constructor's field names, as a set: the keys of every
+    /// record it makes (see `Value::func_over`)
+    Keys(&'e Expr, Value),
+}
+
+/// The value of a record, tuple or set written out from constants alone
+/// (`[type |-> "tok"]`, `<<>>`, `{}`, `{[type |-> "Commit"]}`): the same
+/// value wherever it is evaluated, and built anew each time, a record in
+/// five allocations (EWD998PCal from tlaplus/Examples looks one up in a bag
+/// twice a process in a step property: 31% of a worker's time). A generated
+/// checker reads it from the pool instead, each worker from its own copy.
+/// The interpreters are left to build it: their one copy would be every
+/// worker's, and its count theirs to write.
+fn made(e: &Expr) -> Option<Value> {
+    let part = |x: &Expr| match x {
+        Expr::Const(Value::Lazy(_)) => None,
+        Expr::Const(v) => Some(v.clone()),
+        x => made(x),
+    };
+    match e {
+        Expr::Record(fs) => Some(Value::func_sorted(fs.iter().map(|(f, x)| Some((Value::Str(*f), part(x)?))).collect::<Option<_>>()?)),
+        Expr::Tuple(v) => Some(Value::Seq(v.iter().map(part).collect::<Option<Vec<_>>>()?.into())),
+        Expr::SetEnum(v) => Value::set(v.iter().map(part).collect::<Option<_>>()?).ok(),
+        _ => None,
+    }
+}
+
+fn walk_expr<'e>(e: &'e Expr, f: &mut dyn FnMut(Kon<'e>)) {
+    let bound = |bs: &'e [Bound], f: &mut dyn FnMut(Kon<'e>)| bs.iter().for_each(|b| walk_expr(&b.set, f));
+    if let Some(v) = made(e) {
+        return f(Kon::Made(e, v));
+    }
+    if let Expr::Record(fs) = e {
+        // sorted and unique, as the compiler leaves a record's fields
+        if !fs.is_empty() && fs.windows(2).all(|w| w[0].0 < w[1].0) {
+            f(Kon::Keys(e, Value::set_sorted(fs.iter().map(|(f, _)| Value::Str(*f)).collect())))
+        }
+    }
     match e {
         Expr::Const(v) => {
             if !matches!(v, Value::Bool(_) | Value::Int(_) | Value::Str(_) | Value::Model(_)) {
-                f(v)
+                f(Kon::Held(v))
             }
         }
         Expr::Local(_) | Expr::Var(_) | Expr::Primed(_) | Expr::LetRef(..) => {}
@@ -185,7 +226,7 @@ fn walk_expr<'e>(e: &'e Expr, f: &mut dyn FnMut(&'e Value)) {
     }
 }
 
-fn walk_act<'e>(a: &'e Act, f: &mut dyn FnMut(&'e Value)) {
+fn walk_act<'e>(a: &'e Act, f: &mut dyn FnMut(Kon<'e>)) {
     match a {
         Act::Guard(e) | Act::Assign(_, e) | Act::AssignIn(_, e) => walk_expr(e, f),
         Act::And(v) | Act::Or(v) => v.iter().for_each(|x| walk_act(x, f)),
@@ -216,7 +257,7 @@ fn walk_act<'e>(a: &'e Act, f: &mut dyn FnMut(&'e Value)) {
     }
 }
 
-fn walk_program<'p>(p: &'p Program, f: &mut dyn FnMut(&'p Value)) {
+fn walk_program<'p>(p: &'p Program, f: &mut dyn FnMut(Kon<'p>)) {
     p.ops.iter().for_each(|o| walk_expr(&o.body, f));
     p.lets.iter().for_each(|e| walk_expr(e, f));
     walk_act(&p.init.body, f);
@@ -234,7 +275,7 @@ fn walk_program<'p>(p: &'p Program, f: &mut dyn FnMut(&'p Value)) {
     }
 }
 
-fn walk_fair<'p>(t: &'p FairTree, f: &mut dyn FnMut(&'p Value)) {
+fn walk_fair<'p>(t: &'p FairTree, f: &mut dyn FnMut(Kon<'p>)) {
     match t {
         FairTree::ForAll(_, body) | FairTree::Let(_, body) => walk_fair(body, f),
         FairTree::And(v) => v.iter().for_each(|x| walk_fair(x, f)),
@@ -242,7 +283,7 @@ fn walk_fair<'p>(t: &'p FairTree, f: &mut dyn FnMut(&'p Value)) {
     }
 }
 
-fn walk_tprop<'p>(t: &'p crate::eval::TProp, f: &mut dyn FnMut(&'p Value)) {
+fn walk_tprop<'p>(t: &'p crate::eval::TProp, f: &mut dyn FnMut(Kon<'p>)) {
     use crate::eval::TProp;
     match t {
         TProp::ForAll(_, body) | TProp::Let(_, body) => walk_tprop(body, f),
@@ -261,7 +302,12 @@ fn walk_tprop<'p>(t: &'p crate::eval::TProp, f: &mut dyn FnMut(&'p Value)) {
 
 pub fn const_pool(p: &Program) -> Vec<Value> {
     let mut out = Vec::new();
-    walk_program(p, &mut |v| out.push(v.clone()));
+    walk_program(p, &mut |k| {
+        out.push(match k {
+            Kon::Held(v) => v.clone(),
+            Kon::Made(_, v) | Kon::Keys(_, v) => v,
+        })
+    });
     out
 }
 
@@ -270,6 +316,10 @@ pub fn const_pool(p: &Program) -> Vec<Value> {
 struct Gen<'p> {
     p: &'p Program,
     pool: HashMap<*const Value, usize>,
+    /// where the pool has the value of a constructor of constants (`made`)
+    made: HashMap<*const Expr, usize>,
+    /// where it has a record constructor's field names
+    rkeys: HashMap<*const Expr, usize>,
     n: usize,
     /// how generated code names the primed-variable array
     nx: &'static str,
@@ -310,6 +360,9 @@ impl Gen<'_> {
 
     /// Code of type `&Value`, when `e` can be borrowed.
     fn r#ref(&mut self, e: &Expr) -> Option<String> {
+        if let Some(i) = self.made.get(&(e as *const Expr)) {
+            return Some(format!("(&g.k[{i}])"));
+        }
         Some(match e {
             Expr::Local(i) => format!("s{i}"),
             Expr::Var(i) => format!("(&st[{i}])"),
@@ -420,6 +473,9 @@ impl Gen<'_> {
     }
 
     fn val(&mut self, e: &Expr) -> String {
+        if let Some(i) = self.made.get(&(e as *const Expr)) {
+            return format!("(&g.k[{i}]).clone()");
+        }
         match e {
             Expr::Memo(_, _, e) => self.val(e),
             Expr::Const(v) if is_scalar(v) => scalar(v),
@@ -527,6 +583,17 @@ impl Gen<'_> {
                 let inner = self.loops(bs, &push);
                 format!("{{ let mut o{n}: Vec<Value> = Vec::new(); {inner} Value::set(o{n})? }}")
             }
+            // over one set: its elements are the keys, as the set has them
+            Expr::FuncCons(bs, body) if bs.len() == 1 && !bs[0].tuple => {
+                let n = self.fresh();
+                let set = self.val(&bs[0].set);
+                let body = self.val(body);
+                format!(
+                    "{{ let k{n} = ({set}).elems()?; let mut o{n}: Vec<Value> = Vec::with_capacity(k{n}.len()); \
+                     for x{n} in k{n}.iter() {{ let s{}: &Value = x{n}; o{n}.push(({body}).normalized()?); }} Value::func_over(k{n}, o{n}) }}",
+                    bs[0].slots[0]
+                )
+            }
             Expr::FuncCons(bs, body) => {
                 let n = self.fresh();
                 let key = if bs.len() == 1 && !bs[0].tuple {
@@ -539,6 +606,13 @@ impl Gen<'_> {
                 let push = format!("o{n}.push(({key}, ({}).normalized()?));", self.val(body));
                 let inner = self.loops(bs, &push);
                 format!("{{ let mut o{n}: Vec<(Value, Value)> = Vec::new(); {inner} Value::func(o{n})? }}")
+            }
+            // the field names from the pool, this worker's copy, for every
+            // record made here; else an array of them a record
+            Expr::Record(fields) if self.rkeys.contains_key(&(e as *const Expr)) => {
+                let i = self.rkeys[&(e as *const Expr)];
+                let parts: Vec<String> = fields.iter().map(|(_, a)| format!("({}).normalized()?", self.val(a))).collect();
+                format!("Value::func_over((&g.k[{i}]).elems()?, vec![{}])", parts.join(", "))
             }
             Expr::Record(fields) => {
                 let parts: Vec<String> =
@@ -750,13 +824,17 @@ pub fn generate(l: &Loaded, dir: &Path) -> Result<(), String> {
 /// `generate`, with the package named `tlcgen-<pkg>`.
 pub fn generate_as(l: &Loaded, dir: &Path, pkg: &str) -> Result<(), String> {
     let p = &l.prog;
-    let mut pool = HashMap::new();
+    let (mut pool, mut made, mut rkeys) = (HashMap::new(), HashMap::new(), HashMap::new());
     let mut i = 0;
-    walk_program(p, &mut |v| {
-        pool.insert(v as *const Value, i);
+    walk_program(p, &mut |k| {
+        match k {
+            Kon::Held(v) => pool.insert(v as *const Value, i),
+            Kon::Made(e, _) => made.insert(e as *const Expr, i),
+            Kon::Keys(e, _) => rkeys.insert(e as *const Expr, i),
+        };
         i += 1;
     });
-    let mut g = Gen { p, pool, n: 0, nx: "nx", nx_arg: "nx", assigned: true };
+    let mut g = Gen { p, pool, made, rkeys, n: 0, nx: "nx", nx_arg: "nx", assigned: true };
     let mut code = String::new();
     code.push_str(
         "// GENERATED by tla-mc -codegen. Do not edit; regenerate.\n\

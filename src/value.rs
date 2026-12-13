@@ -169,6 +169,21 @@ impl Value {
         Value::Func(Arc::new(Func::new(keys.into(), vals.into())))
     }
 
+    /// `[x \in S |-> ...]`: the function over a set's elements, with the
+    /// values in their order. A set keeps its elements sorted and unique, as
+    /// a function keeps its keys: they are the function's keys as they are,
+    /// with no copy, sort or search for a key given twice. Over 1..n (and
+    /// over no element) it is a sequence.
+    pub fn func_over(keys: Arc<[Value]>, vals: Vec<Value>) -> Value {
+        debug_assert_eq!(keys.len(), vals.len());
+        let n = keys.len();
+        // sorted and unique from 1 to n in n elements: 1..n (integers sort together)
+        if n == 0 || (matches!(keys[0], Value::Int(1)) && matches!(keys[n - 1], Value::Int(m) if m == n as i64)) {
+            return Value::Seq(vals.into());
+        }
+        Value::Func(Arc::new(Func::new(keys, vals.into())))
+    }
+
     /// Stored values (state variables, set elements) are never lazy.
     pub fn normalized(self) -> R<Value> {
         match self {
@@ -267,8 +282,8 @@ impl Value {
                     return Ok(empty_set());
                 }
                 loop {
-                    let pairs = dom.iter().zip(&idx).map(|(k, &i)| (k.clone(), rng[i].clone())).collect();
-                    out.push(Value::func_sorted(pairs));
+                    // every function of the set over the one domain, not a copy each
+                    out.push(Value::func_over(dom.clone(), idx.iter().map(|&i| rng[i].clone()).collect()));
                     // odometer
                     let mut p = dom.len();
                     loop {
@@ -287,10 +302,10 @@ impl Value {
             Lazy::RecSet(fields) => {
                 let sets: Vec<Arc<[Value]>> = fields.iter().map(|(_, s)| s.elems()).collect::<R<_>>()?;
                 let mut out = Vec::new();
-                product(&sets, &mut Vec::new(), &mut |vals| {
-                    let pairs = fields.iter().zip(vals).map(|((f, _), v)| (Value::Str(*f), v.clone())).collect();
-                    out.push(Value::func_sorted(pairs));
-                });
+                // every record of the set with the one array of field names
+                // (sorted, as `RecSet` keeps them), not a copy each
+                let keys: Arc<[Value]> = fields.iter().map(|(f, _)| Value::Str(*f)).collect();
+                product(&sets, &mut Vec::new(), &mut |vals| out.push(Value::func_over(keys.clone(), vals.to_vec())));
                 Value::set(out)?
             }
             Lazy::Product(sets) => {
@@ -921,6 +936,10 @@ impl Ord for Value {
             (Func(a), Func(b)) => {
                 if Arc::ptr_eq(a, b) {
                     Ordering::Equal
+                } else if Arc::ptr_eq(&a.keys, &b.keys) {
+                    // one domain (records of one shape, functions over one
+                    // set): the order below is the values' own
+                    a.vals[..].cmp(&b.vals[..])
                 } else {
                     // TLC: domain size, then (key, value) pairs interleaved.
                     a.keys.len().cmp(&b.keys.len()).then_with(|| {
@@ -1131,6 +1150,39 @@ mod tests {
             let was = node(&g);
             let g = g.update(&Value::Int(3), |_| panic!("no entry at 3")).unwrap();
             assert_eq!((node(&g), at(&g, 1), at(&g, 2)), (was, Value::Int(11), Value::Int(21)));
+        }
+    }
+
+    #[test]
+    fn a_function_over_a_set_is_the_one_built_from_pairs() {
+        let set = |xs: Vec<Value>| match Value::set(xs).unwrap() {
+            Value::Set(s) => s,
+            _ => unreachable!(),
+        };
+        let doms = [
+            vec![],
+            vec![Value::Int(1)],
+            vec![Value::Int(1), Value::Int(2), Value::Int(3)],
+            // not 1..n: from 0, from 2, with a gap, with another kind before or after
+            vec![Value::Int(0), Value::Int(1)],
+            vec![Value::Int(2), Value::Int(3)],
+            vec![Value::Int(1), Value::Int(3)],
+            vec![Value::Model(0), Value::Int(1), Value::Int(2)],
+            vec![Value::Int(1), Value::Int(2), Value::Str(5)],
+            vec![Value::Model(3), Value::Model(4)],
+            vec![Value::Str(7), Value::Str(9)],
+        ];
+        for d in doms {
+            let keys = set(d);
+            let vals: Vec<Value> = (0..keys.len() as i64).map(|i| Value::Int(10 * i)).collect();
+            let pairs: Vec<(Value, Value)> = keys.iter().cloned().zip(vals.iter().cloned()).collect();
+            let (over, from_pairs) = (Value::func_over(keys.clone(), vals), Value::func(pairs).unwrap());
+            assert_eq!(over, from_pairs);
+            assert_eq!(matches!(over, Value::Seq(_)), matches!(from_pairs, Value::Seq(_)), "{over}: a sequence or not, as from pairs");
+            assert_eq!(over.hash(), from_pairs.hash());
+            if let Value::Func(f) = &over {
+                assert!(Arc::ptr_eq(&f.keys, &keys), "{over}: the set's elements are the keys");
+            }
         }
     }
 
