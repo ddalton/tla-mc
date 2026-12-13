@@ -1,0 +1,16 @@
+== tests
+passed 39 failed 0
+== gate
+117 of 117 as the manifests record
+== builds
+tlcgen-coffeecan tlcgen-ewd998pcal tlcgen-mcbakery tlcgen-mcbtree tlcgen-mclamportmutex tlcgen-paxoscommit tlcgen-slush 
+built G FlintTierSession (tlcgen-flinttiersession)
+built G FlintReplicationBounceRaceFixed (tlcgen-flintreplication)
+built G LeanImmutableSyncQueueShippedInvs (tlcgen-leansubtree)
+built G LeanBarrierLeaseSameBytesVerified (tlcgen-leansubtree)
+built G classic__distributed__TeachingConcurrency__teaching
+built G cosmos__ics23__ics23
+built G classic__distributed__TwoLayeredCache__two_layered_cache
+built G classic__distributed__ewd426__ewd426
+== quint, same as main
+80 same, 0 differ, over 40 examples x 2 engines

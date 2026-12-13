@@ -1,0 +1,54 @@
+# Quint 0.33.1's README examples that compile to TLA+ (quint compile --target tlaplus, Apalache 0.62.4),
+# through main's interpreter, 4 workers, 30 s: what each does, the time, the distinct states
+timeout    30.01s      None  classic/distributed/Bakery/bakery
+error       0.01s         1  classic/distributed/ClockSync/clockSync6  Error: cannot enumerate the infinite set Int
+holds       0.01s       352  classic/distributed/DiningPhilosophers/DiningPhilosophers5
+error       0.01s         4  classic/distributed/LamportMutex/LamportMutex  Error: Head of <<>>
+timeout    30.04s      None  classic/distributed/ReadersWriters/ReadersWriters
+holds       0.01s       111  classic/distributed/ReliableBroadcast/reliablebc
+holds       0.01s         8  classic/distributed/TeachingConcurrency/mutex
+holds      12.91s   7216823  classic/distributed/TeachingConcurrency/teaching
+holds       0.55s     98287  classic/distributed/TwoLayeredCache/two_layered_cache
+holds       0.01s       288  classic/distributed/TwoPhaseCommit/two_phase_commit
+holds       0.19s    117649  classic/distributed/ewd426/ewd426
+holds       0.01s       729  classic/distributed/ewd426/ewd426_3
+holds       0.01s      1024  classic/distributed/ewd426/ewd426_4
+holds       0.01s       302  classic/distributed/ewd840/ewd840
+holds       0.01s         5  classic/sequential/BinSearch/BinSearch
+error       0.01s         1  cosmos/bank/bankTest  Error: 2 ^ 256 overflows a 64-bit integer
+error       0.01s         1  cosmos/ics20/bank  Error: cannot enumerate the infinite set Int
+error       0.06s      1512  cosmos/ics20/denomTrace  Error: 7 is not in the domain of <<<<"A", "B">>, <<"B", "C">>, <<"C", "A">>, <<"A", "C">>, <<"C", "B">>, <<"B"
+timeout    30.01s      None  cosmos/ics20/ics20
+holds       2.65s   1331640  cosmos/ics23/ics23
+error       0.01s         0  cosmos/tendermint/TendermintModels  Error: SUBSET of a set larger than 24 elements
+timeout    30.01s      None  cosmwasm/zero-to-hero/vote
+timeout    30.03s      None  cryptography/utxo/utxo
+holds       0.01s        19  games/rock_paper_scissors/play_rock_paper_scissors
+holds       0.01s      2560  games/secret-santa/secret_santa
+holds       0.02s       871  games/tictactoe/tictactoe
+holds       0.01s         2  language-features/booleans
+timeout    30.05s      None  language-features/counters
+holds       0.01s         1  language-features/generate
+holds       0.00s         1  language-features/importFrom
+holds       0.00s         1  language-features/imports
+timeout    30.00s      None  language-features/instances
+holds       0.01s         1  language-features/instancesFrom
+error       0.01s         1  language-features/integers  Error: % by a non-positive number
+timeout    30.00s      None  language-features/lists
+timeout    30.00s      None  language-features/maps
+timeout    30.01s      None  language-features/nondetEx
+timeout    30.01s      None  language-features/option
+holds       0.01s         2  language-features/records
+timeout    30.00s      None  language-features/sets
+error       0.01s      None  language-features/strongFairness  tla-mc: PROPERTY q_temporalProps: unsupported temporal formula Bin("=>", And([Temporal("WF", [Ident("vars"), I
+holds       0.01s         2  language-features/tuples
+error       0.00s      None  language-features/weakFairness  tla-mc: PROPERTY q_temporalProps: unsupported temporal formula Bin("=>", Temporal("WF", [Ident("vars"), Ident(
+holds       0.01s        70  puzzles/prisoners/prisoners
+holds       0.01s        20  puzzles/river/river
+error       0.01s       303  solidity/ERC20/erc20  Error: 2 ^ 256 overflows a 64-bit integer
+error       0.00s      None  solidity/GradualPonzi/gradualPonzi  tla-mc: gradualPonziTest (2 variables, 0 symmetry permutations), 4 workers, interp engine; loaded in 0.001s
+error       0.00s      None  solidity/SimplePonzi/simplePonzi  tla-mc: constant ADDR has no value in the cfg
+error       0.00s         5  tutorials/coin  Error: 2 ^ 256 overflows a 64-bit integer
+holds       0.00s         3  tutorials/hello
+holds       0.01s       163  tutorials/repl/kettle
+holds       0.00s         1  verification/defaultOpNames

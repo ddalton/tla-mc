@@ -1,0 +1,47 @@
+== Examples, compiled
+SlushSmall           w1 A   0.966  G   0.932  A/G 1.04x  rss MB A 50 G 49   [1.46 0.93 0.88]
+SlushSmall           w4 A   0.315  G   0.294  A/G 1.07x  rss MB A 67 G 66   [0.29 0.29 0.31]
+EWD998PCal           w1 A  12.060  G   6.393  A/G 1.89x  rss MB A 42 G 45   [6.66 6.31 6.39]
+EWD998PCal           w4 A   4.035  G   2.045  A/G 1.97x  rss MB A 55 G 52   [2.03 2.04 2.12]
+MCbtree              w1 A   1.510  G   1.439  A/G 1.05x  rss MB A 93 G 89   [1.82 1.44 1.39]
+MCbtree              w4 A   0.484  G   0.462  A/G 1.05x  rss MB A 140 G 141   [0.45 0.47 0.46]
+CoffeeCan1000Beans   w1 A   3.099  G   3.055  A/G 1.01x  rss MB A 269 G 223   [3.37 3.06 3.01]
+CoffeeCan1000Beans   w4 A   2.416  G   2.346  A/G 1.03x  rss MB A 283 G 253   [2.35 2.36 2.35]
+MCBakery             w1 A   2.693  G   2.038  A/G 1.32x  rss MB A 241 G 241   [2.36 2.03 2.04]
+MCBakery             w4 A   2.221  G   1.565  A/G 1.42x  rss MB A 241 G 241   [1.56 1.56 1.57]
+MCLamportMutex       w1 A   3.646  G   3.361  A/G 1.08x  rss MB A 67 G 69   [3.68 3.35 3.36]
+MCLamportMutex       w4 A   1.173  G   1.073  A/G 1.09x  rss MB A 85 G 92   [1.06 1.07 1.10]
+PaxosCommit          w1 A  27.974  G  19.956  A/G 1.40x  rss MB A 296 G 299   [20.00 19.96 19.25]
+PaxosCommit          w4 A   9.303  G   6.339  A/G 1.47x  rss MB A 397 G 384   [6.24 6.34 6.62]
+geometric mean A/G at 1 workers: 1.227x over 7 models
+geometric mean A/G at 4 workers: 1.266x over 7 models
+== Examples, interpreted, 4 workers
+SlushSmall           w4 A   0.904  G   0.894  A/G 1.01x  rss MB A 64 G 66   [0.90 0.89 0.89]
+EWD998PCal           w4 A   8.868  G   8.800  A/G 1.01x  rss MB A 58 G 53   [8.77 8.80 8.87]
+MCbtree              w4 A   1.106  G   1.104  A/G 1.00x  rss MB A 137 G 138   [1.09 1.10 1.11]
+CoffeeCan1000Beans   w4 A   2.815  G   2.751  A/G 1.02x  rss MB A 284 G 252   [2.78 2.75 2.74]
+MCBakery             w4 A   4.892  G   5.010  A/G 0.98x  rss MB A 241 G 241   [5.04 4.94 5.01]
+MCLamportMutex       w4 A   2.732  G   2.637  A/G 1.04x  rss MB A 88 G 90   [2.61 2.64 2.72]
+PaxosCommit          w4 A  15.725  G  13.443  A/G 1.17x  rss MB A 393 G 409   [13.35 13.44 13.61]
+geometric mean A/G at 4 workers: 1.031x over 7 models
+== EWD998PCal, interpreted, 1 worker
+EWD998PCal           w1 A  22.832  G  22.852  A/G 1.00x  rss MB A 42 G 48   [23.20 22.85 22.67]
+geometric mean A/G at 1 workers: 0.999x over 1 models
+== flint, compiled, 4 workers
+FlintTierSession                     w4 A    11.39  G    10.06  A/G 1.13x  distinct 10698103  rss MB 1027 983  [10.1 10.0 10.4]
+FlintReplicationBounceRaceFixed      w4 A    15.07  G    13.89  A/G 1.08x  distinct 7767872  rss MB 664 668  [14.1 13.9 13.9]
+LeanImmutableSyncQueueShippedInvs    w4 A    23.50  G    17.10  A/G 1.37x  distinct 2522269  rss MB 762 771  [17.6 17.1 16.8]
+LeanBarrierLeaseSameBytesVerified    w4 A    21.48  G    16.99  A/G 1.26x  distinct 2400030  rss MB 853 822  [17.4 17.0 16.0]
+geometric mean A/G at 4 workers: 1.208x over 4 models
+== Quint, compiled, 4 workers
+teaching             compiled w4 A    7.43  G    5.74  1.30x  distinct 7216823  rss MB 876 881
+ics23                compiled w4 A    2.20  G    1.40  1.57x  distinct 1331640  rss MB 943 928
+two_layered_cache    compiled w4 A    0.36  G    0.28  1.32x  distinct 98287  rss MB 85 83
+ewd426               compiled w4 A    0.08  G    0.07  1.18x  distinct 117649  rss MB 80 63
+geometric mean A/G compiled at 4 workers: 1.332x over 4 models
+== Quint, interpreted, 4 workers
+teaching             interp   w4 A   12.39  G   10.71  1.16x  distinct 7216823  rss MB 881 861
+ics23                interp   w4 A    2.55  G    1.86  1.37x  distinct 1331640  rss MB 943 954
+two_layered_cache    interp   w4 A    0.46  G    0.42  1.09x  distinct 98287  rss MB 82 84
+ewd426               interp   w4 A    0.15  G    0.14  1.09x  distinct 117649  rss MB 83 62
+geometric mean A/G interp at 4 workers: 1.171x over 4 models
