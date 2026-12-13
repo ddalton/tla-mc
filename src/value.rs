@@ -32,6 +32,16 @@ pub struct Func {
     /// Shared: EXCEPT changes values, never the domain.
     pub keys: Arc<[Value]>,
     pub vals: Box<[Value]>,
+    /// This function's hash once it has been asked for, 0 before (see
+    /// `Value::hash`). Whatever changes an entry in place (`Value::update`)
+    /// puts it back to 0.
+    h: std::sync::atomic::AtomicU64,
+}
+
+impl Func {
+    pub fn new(keys: Arc<[Value]>, vals: Box<[Value]>) -> Func {
+        Func { keys, vals, h: std::sync::atomic::AtomicU64::new(0) }
+    }
 }
 
 pub enum Lazy {
@@ -89,7 +99,7 @@ impl Value {
             Value::Bool(_) | Value::Int(_) | Value::Str(_) | Value::Model(_) => self.clone(),
             Value::Set(xs) => Value::Set(many(xs).into()),
             Value::Seq(xs) => Value::Seq(many(xs).into()),
-            Value::Func(f) => Value::Func(Arc::new(Func { keys: many(&f.keys).into(), vals: many(&f.vals).into() })),
+            Value::Func(f) => Value::Func(Arc::new(Func::new(many(&f.keys).into(), many(&f.vals).into()))),
             Value::Lazy(l) => Value::Lazy(Arc::new(match &**l {
                 Lazy::Nat => Lazy::Nat,
                 Lazy::Int => Lazy::Int,
@@ -156,7 +166,7 @@ impl Value {
             return Value::Seq(pairs.into_iter().map(|(_, v)| v).collect());
         }
         let (keys, vals): (Vec<_>, Vec<_>) = pairs.into_iter().unzip();
-        Value::Func(Arc::new(Func { keys: keys.into(), vals: vals.into() }))
+        Value::Func(Arc::new(Func::new(keys.into(), vals.into())))
     }
 
     /// Stored values (state variables, set elements) are never lazy.
@@ -549,7 +559,7 @@ impl Value {
                 Some(i) => {
                     let mut vals = f.vals.clone();
                     vals[i] = v;
-                    Ok(Value::Func(Arc::new(Func { keys: f.keys.clone(), vals })))
+                    Ok(Value::Func(Arc::new(Func::new(f.keys.clone(), vals))))
                 }
                 None => Ok(self.clone()),
             },
@@ -564,7 +574,12 @@ impl Value {
     /// outside the domain leaves f unchanged, as in TLA+.
     pub fn update(mut self, k: &Value, g: impl FnOnce(Value) -> R<Value>) -> R<Value> {
         let slot = match &mut self {
-            Value::Func(f) => Arc::get_mut(f).and_then(|f| Value::find(&f.keys, k).map(|i| &mut f.vals[i])),
+            Value::Func(f) => Arc::get_mut(f).and_then(|f| {
+                let i = Value::find(&f.keys, k)?;
+                // the entry changes where it is: a hash kept here is the old one's
+                *f.h.get_mut() = 0;
+                Some(&mut f.vals[i])
+            }),
             Value::Seq(s) => match k {
                 Value::Int(i) if *i >= 1 && (*i as usize) <= s.len() => Arc::get_mut(s).map(|s| &mut s[*i as usize - 1]),
                 _ => None,
@@ -739,6 +754,14 @@ impl Value {
     /// function of its children's hashes alone. (A per-allocation memo of
     /// these, and of permuted images, was measured and lost: 20.2s -> 22.4s
     /// on LeanScopedSyncHolds, 14.4s -> 15.5s on LeanChunkGC.)
+    ///
+    /// A function keeps its own, in its allocation (`Func::h`): a set of
+    /// records that gains one, or a function of records with one changed,
+    /// shares the others with the value it was made from, and hashing it
+    /// reads their hashes instead of walking each record again (PaxosCommit,
+    /// whose every step adds a message to a set of them: hashing was 26% of
+    /// a worker's time). The hash is written once, by the worker that built
+    /// or decoded the function: no other reads that allocation.
     pub fn hash(&self) -> u64 {
         match self {
             Value::Bool(b) => scalar(0x10 | *b as u64),
@@ -763,11 +786,18 @@ impl Value {
                 h
             }
             Value::Func(f) => {
+                use std::sync::atomic::Ordering::Relaxed;
+                let kept = f.h.load(Relaxed);
+                if kept != 0 {
+                    return kept;
+                }
                 let mut h = scalar(0x70 | ((f.keys.len() as u64) << 8));
                 for (k, v) in f.keys.iter().zip(f.vals.iter()) {
                     mix(&mut h, k.hash());
                     mix(&mut h, v.hash());
                 }
+                // one that hashes to 0 is hashed again each time
+                f.h.store(h, Relaxed);
                 h
             }
             _ => self.hash(),
@@ -1054,10 +1084,10 @@ mod tests {
     #[test]
     fn deep_clone_is_equal_and_shares_no_counted_node() {
         let leaf = Value::Set(vec![Value::Int(1), Value::Str(3)].into());
-        let f = Value::Func(Arc::new(Func {
-            keys: vec![Value::Model(0), Value::Model(1)].into(),
-            vals: vec![leaf.clone(), Value::Seq(vec![leaf.clone(), Value::Bool(true)].into())].into(),
-        }));
+        let f = Value::Func(Arc::new(Func::new(
+            vec![Value::Model(0), Value::Model(1)].into(),
+            vec![leaf.clone(), Value::Seq(vec![leaf.clone(), Value::Bool(true)].into())].into(),
+        )));
         let lazy = Value::Lazy(Arc::new(Lazy::FuncSet(leaf.clone(), Value::Lazy(Arc::new(Lazy::SeqOf(leaf.clone()))))));
         let rec = Value::Lazy(Arc::new(Lazy::RecSet(vec![(7, leaf.clone())].into())));
         let v = Value::Seq(vec![f, lazy, rec, Value::Lazy(Arc::new(Lazy::Nat))].into());
@@ -1077,7 +1107,7 @@ mod tests {
     #[test]
     fn update_changes_an_unshared_value_in_place_and_copies_a_shared_one() {
         let ints = |xs: &[i64]| -> Vec<Value> { xs.iter().map(|&x| Value::Int(x)).collect() };
-        let func = Value::Func(Arc::new(Func { keys: ints(&[1, 2]).into(), vals: ints(&[10, 20]).into() }));
+        let func = Value::Func(Arc::new(Func::new(ints(&[1, 2]).into(), ints(&[10, 20]).into())));
         let seq = Value::Seq(ints(&[10, 20]).into());
         let node = |v: &Value| match v {
             Value::Func(f) => Arc::as_ptr(f) as *const u8,
@@ -1102,5 +1132,29 @@ mod tests {
             let g = g.update(&Value::Int(3), |_| panic!("no entry at 3")).unwrap();
             assert_eq!((node(&g), at(&g, 1), at(&g, 2)), (was, Value::Int(11), Value::Int(21)));
         }
+    }
+
+    #[test]
+    fn a_function_changed_in_place_is_hashed_again() {
+        // a function of two records
+        let make = |a: i64, b: i64| {
+            let rec = |x: i64| Value::Func(Arc::new(Func::new(vec![Value::Str(1), Value::Str(2)].into(), vec![Value::Int(x), Value::Int(7)].into())));
+            Value::Func(Arc::new(Func::new(vec![Value::Model(0), Value::Model(1)].into(), vec![rec(a), rec(b)].into())))
+        };
+        let node = |v: &Value| match v {
+            Value::Func(f) => Arc::as_ptr(f),
+            _ => unreachable!(),
+        };
+        let f = make(1, 2);
+        // the function and both records now keep their hashes
+        let before = f.hash();
+        assert_eq!(before, make(1, 2).hash());
+        // one record's field changes where it is, and so the function's entry
+        let (was, was_rec) = (node(&f), node(f.apply_ref(&Value::Model(1)).unwrap()));
+        let f = f.update(&Value::Model(1), |rec| rec.update(&Value::Str(1), |_| Ok(Value::Int(3)))).unwrap();
+        assert_eq!((node(&f), node(f.apply_ref(&Value::Model(1)).unwrap())), (was, was_rec), "{f}: unshared, both change in place");
+        assert_eq!(f, make(1, 3));
+        assert_eq!(f.hash(), make(1, 3).hash(), "{f}: a hash kept from before the change");
+        assert_ne!(f.hash(), before);
     }
 }

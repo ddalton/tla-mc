@@ -1151,6 +1151,10 @@ thread_local! {
 
 /// `v.hash()`, remembered for a compound value by its allocation.
 pub fn hash_shared(v: &Value) -> u64 {
+    // a function remembers its own
+    if let Value::Func(_) = v {
+        return v.hash();
+    }
     let Some(s) = enc_slot(v) else { return v.hash() };
     let hit = HASHES.with(|c| match &c.borrow()[s] {
         Some((w, h)) if same(w, v) => Some(*h),
@@ -1244,7 +1248,7 @@ fn decode_tagged(tag: u8, b: &[u8], pos: &mut usize) -> R<Value> {
                 }
             };
             let vals = many(pos, n)?;
-            Value::Func(Arc::new(Func { keys, vals: vals.into() }))
+            Value::Func(Arc::new(Func::new(keys, vals.into())))
         }
         t => return Err(format!("bad value tag {t} in a queue block")),
     })
@@ -1913,7 +1917,7 @@ mod tests {
         let v = std::mem::size_of::<Value>();
         let arc = 2 * std::mem::size_of::<usize>();
         let ints = |n: i64| -> Arc<[Value]> { (0..n).map(Value::Int).collect::<Vec<_>>().into() };
-        let f = Value::Func(Arc::new(Func { keys: ints(2), vals: ints(2).to_vec().into() }));
+        let f = Value::Func(Arc::new(Func::new(ints(2), ints(2).to_vec().into())));
         let st = [Value::Int(7), Value::Set(ints(3)), f];
         let want = 3 * v + (arc + 3 * v) + (arc + std::mem::size_of::<Func>() + arc + 2 * v + 2 * v);
         assert_eq!(state_bytes(&st), want);
@@ -1956,7 +1960,7 @@ mod tests {
         let ints = |n: i64| Value::Seq((0..n).map(Value::Int).collect::<Vec<_>>().into());
         let func = |n: i64| {
             let keys: Arc<[Value]> = (0..n).map(Value::Int).collect::<Vec<_>>().into();
-            Value::Func(Arc::new(Func { keys, vals: (0..n).map(|i| ints(i % 5)).collect::<Vec<_>>().into() }))
+            Value::Func(Arc::new(Func::new(keys, (0..n).map(|i| ints(i % 5)).collect::<Vec<_>>().into())))
         };
         // spans under 128 bytes, just over, and far over (a two-byte length)
         for v in [ints(3), ints(100), func(4), func(60), Value::Seq(vec![func(30), ints(200), Value::Bool(true)].into())] {
