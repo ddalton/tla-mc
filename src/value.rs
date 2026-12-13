@@ -72,6 +72,10 @@ impl std::ops::Deref for Elems<'_> {
     }
 }
 
+/// The fields a record has before `r.field` keeps a hint of where one is
+/// (`Value::field_hinted`).
+pub const HINTED: usize = 8;
+
 // ---- interned names -----------------------------------------------------
 
 /// Strings and model-value names, frozen before checking starts.
@@ -506,15 +510,29 @@ impl Value {
     /// 13% of a worker's time (LeanImmutableSyncQueueShippedInvs, whose VIEW
     /// reads 38 of them, 2026-12-12). A record of another shape is searched,
     /// and the place it had there is the next one tried.
+    ///
+    /// A record of up to `HINTED` fields is searched as before: the search
+    /// is a comparison or two, and one place in a spec often reads records
+    /// of several shapes (the messages of a protocol, their `type` at a
+    /// different place in each), where the hint would miss and be written
+    /// again each time (FlintReplicationBounceRaceFixed: 2% slower with a
+    /// hint for every record).
+    ///
+    /// `hints[site]` is this place's hint: looked up only for a record wide
+    /// enough to have one, so that a small record costs what it did.
     #[inline(always)]
-    pub fn field_hinted(&self, id: u32, hint: &std::sync::atomic::AtomicU32) -> R<&Value> {
+    pub fn field_hinted(&self, id: u32, hints: &[std::sync::atomic::AtomicU32], site: usize) -> R<&Value> {
         if let Value::Func(f) = self {
-            let at = hint.load(std::sync::atomic::Ordering::Relaxed) as usize;
-            if matches!(f.keys.get(at), Some(Value::Str(s)) if *s == id) {
-                return Ok(&f.vals[at]);
+            if f.keys.len() > HINTED {
+                let hint = &hints[site];
+                let at = hint.load(std::sync::atomic::Ordering::Relaxed) as usize;
+                if matches!(f.keys.get(at), Some(Value::Str(s)) if *s == id) {
+                    return Ok(&f.vals[at]);
+                }
+                return self.field_searched(id, hint);
             }
         }
-        self.field_searched(id, hint)
+        self.field_ref(id)
     }
 
     #[inline(never)]
@@ -1202,18 +1220,27 @@ mod tests {
     fn a_field_is_found_where_it_was_last_or_by_search() {
         use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
         let rec = |ids: &[u32]| Value::Func(Arc::new(Func::new(ids.iter().map(|i| Value::Str(*i)).collect(), ids.iter().map(|i| Value::Int(*i as i64 * 10)).collect())));
-        let (wide, narrow) = (rec(&[3, 5, 9]), rec(&[5, 9]));
+        // two shapes wide enough to be hinted, field 29 at another place in each
+        let wide = rec(&[3, 5, 9, 11, 13, 17, 19, 23, 29, 31]);
+        let other = rec(&[5, 9, 11, 13, 17, 19, 23, 29, 31, 37]);
+        assert!(wide.pairs().unwrap().len() > HINTED);
         // from every place a hint can have, also one past the end
-        for start in 0..5 {
-            let hint = AtomicU32::new(start);
-            assert_eq!(wide.field_hinted(9, &hint).unwrap(), &Value::Int(90));
-            assert_eq!(hint.load(Relaxed), 2, "where it was found is tried next");
+        for start in 0..12 {
+            let hints = [AtomicU32::new(start)];
+            let hint = &hints[0];
+            assert_eq!(wide.field_hinted(29, &hints, 0).unwrap(), &Value::Int(290));
+            assert_eq!(hint.load(Relaxed), 8, "where it was found is tried next");
             // a record of another shape has it elsewhere: found, and the place kept
-            assert_eq!(narrow.field_hinted(9, &hint).unwrap(), &Value::Int(90));
-            assert_eq!(hint.load(Relaxed), 1);
-            assert_eq!(wide.field_hinted(9, &hint).unwrap(), &Value::Int(90));
-            assert!(narrow.field_hinted(3, &hint).is_err(), "no such field");
-            assert!(Value::Int(1).field_hinted(3, &hint).is_err(), "not a record");
+            assert_eq!(other.field_hinted(29, &hints, 0).unwrap(), &Value::Int(290));
+            assert_eq!(hint.load(Relaxed), 7);
+            assert_eq!(wide.field_hinted(29, &hints, 0).unwrap(), &Value::Int(290));
+            assert!(other.field_hinted(3, &hints, 0).is_err(), "no such field");
+            assert!(Value::Int(1).field_hinted(3, &hints, 0).is_err(), "not a record");
+            // a small record is searched, and leaves the hint alone
+            let (small, was) = (rec(&[3, 29]), hint.load(Relaxed));
+            assert_eq!(small.field_hinted(29, &hints, 0).unwrap(), &Value::Int(290));
+            assert_eq!(hint.load(Relaxed), was);
+            assert!(small.field_hinted(5, &hints, 0).is_err());
         }
     }
 

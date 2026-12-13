@@ -412,7 +412,7 @@ impl Gen<'_> {
             Expr::Field(r, id) => {
                 let r = self.r#ref(r)?;
                 self.fields += 1;
-                format!("({r}).field_hinted({id}, &g.h[{}])?", self.fields - 1)
+                format!("({r}).field_hinted({id}, &g.h, {})?", self.fields - 1)
             }
             _ => return None,
         })
@@ -674,7 +674,7 @@ impl Gen<'_> {
             Expr::Field(r, id) => {
                 let r = self.arg(r);
                 self.fields += 1;
-                format!("({r}).field_hinted({id}, &g.h[{}])?.clone()", self.fields - 1)
+                format!("({r}).field_hinted({id}, &g.h, {})?.clone()", self.fields - 1)
             }
             Expr::Except(f, ups) => {
                 let n = self.fresh();
