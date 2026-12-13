@@ -386,6 +386,13 @@ pub trait Engine: Sync {
     fn view_part(&self, _c: usize, _st: &[Value]) -> Option<R<Value>> {
         None
     }
+    /// The hash (`value::var_hash`) of VIEW part `c` on `st`, when this
+    /// engine can give it without building the part: a record's, from its
+    /// fields (`value::record_hash`). None leaves the key to hash the part's
+    /// value.
+    fn view_part_hash(&self, _c: usize, _st: &[Value]) -> Option<R<u64>> {
+        None
+    }
     /// Fairness action `i` (`FairInst::act_id`) in `cx`, its instance's
     /// bindings on the stack, when this engine compiled it; None leaves it
     /// to the interpreter. Liveness runs one per fairness instance for

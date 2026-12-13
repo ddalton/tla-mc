@@ -207,16 +207,21 @@ impl<'p> SymKey<'p> {
 
     pub fn reset(&self, m: &mut Memo) {
         let (np, nv, nc) = (self.np, self.p.vars.len(), self.comps.len());
-        m.img.clear();
-        m.img.resize(np * nv, None);
-        m.cmp.clear();
-        m.cmp.resize(np * nv, None);
         m.vh.clear();
         m.vh.resize(np * nv, None);
         m.ch.clear();
         m.ch.resize(np * nc, None);
-        m.cv.clear();
-        m.cv.resize(nc, None);
+        // with no permutation (a VIEW alone) only the hashes are kept: no
+        // image, no comparison, and no part's value (see `ch`). This runs
+        // for every successor.
+        if np > 1 {
+            m.img.clear();
+            m.img.resize(np * nv, None);
+            m.cmp.clear();
+            m.cmp.resize(np * nv, None);
+            m.cv.clear();
+            m.cv.resize(nc, None);
+        }
     }
 
     /// Variable i of the image of `st` under permutation k.
@@ -266,7 +271,16 @@ impl<'p> SymKey<'p> {
         if let Some(h) = cached {
             return Ok(h);
         }
-        let h = if *equivariant {
+        let h = if self.np == 1 {
+            // a VIEW alone: the part's hash is all that is wanted. Its value
+            // was kept here for the other permutations, and dropped again at
+            // the next successor; and a part that is a record need not be
+            // built to be hashed.
+            match self.e.view_part_hash(c, st) {
+                Some(h) => h.map_err(|e| format!("evaluating VIEW: {e}"))?,
+                None => var_hash(&self.part(c, e, *frame, st, bufs)?),
+            }
+        } else if *equivariant {
             // evaluate on the state itself (memoized as the value's slot),
             // then hash its image
             let v = {

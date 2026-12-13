@@ -499,6 +499,35 @@ impl Value {
         }
     }
 
+    /// `r.field`, looked for first where this place in the spec last found
+    /// it among a record's names (`hint`, a generated checker's, one per
+    /// `r.field` it compiles and per worker: `codegen::rt::G::h`). The names
+    /// were searched one by one each time: with a record of forty fields,
+    /// 13% of a worker's time (LeanImmutableSyncQueueShippedInvs, whose VIEW
+    /// reads 38 of them, 2026-12-12). A record of another shape is searched,
+    /// and the place it had there is the next one tried.
+    #[inline(always)]
+    pub fn field_hinted(&self, id: u32, hint: &std::sync::atomic::AtomicU32) -> R<&Value> {
+        if let Value::Func(f) = self {
+            let at = hint.load(std::sync::atomic::Ordering::Relaxed) as usize;
+            if matches!(f.keys.get(at), Some(Value::Str(s)) if *s == id) {
+                return Ok(&f.vals[at]);
+            }
+        }
+        self.field_searched(id, hint)
+    }
+
+    #[inline(never)]
+    fn field_searched(&self, id: u32, hint: &std::sync::atomic::AtomicU32) -> R<&Value> {
+        if let Value::Func(f) = self {
+            if let Some(at) = f.keys.iter().position(|k| matches!(k, Value::Str(s) if *s == id)) {
+                hint.store(at as u32, std::sync::atomic::Ordering::Relaxed);
+                return Ok(&f.vals[at]);
+            }
+        }
+        Err(format!("{self} has no field {}", name(id)))
+    }
+
     #[inline]
     pub fn field_ref(&self, id: u32) -> R<&Value> {
         if let Value::Func(f) = self {
@@ -836,6 +865,22 @@ fn mix(h: &mut u64, x: u64) {
     *h = (m as u64) ^ ((m >> 64) as u64);
 }
 
+/// A record's hash from its fields, without the record: `record_hash(n)`
+/// for its n fields, then `record_hash_field` for each in the order of its
+/// names. It is `Value::hash` of the record built from them (a VIEW part
+/// that is a record is keyed so: see `Engine::view_part_hash`).
+#[inline]
+pub fn record_hash(n: usize) -> u64 {
+    scalar(0x70 | ((n as u64) << 8))
+}
+
+#[inline]
+pub fn record_hash_field(h: &mut u64, name: u32, v: &Value) -> R<()> {
+    mix(h, Value::Str(name).hash());
+    mix(h, if let Value::Lazy(_) = v { v.materialize()?.hash() } else { v.hash() });
+    Ok(())
+}
+
 /// The hash of one variable's value.
 #[inline]
 pub fn var_hash(v: &Value) -> u64 {
@@ -1151,6 +1196,40 @@ mod tests {
             let g = g.update(&Value::Int(3), |_| panic!("no entry at 3")).unwrap();
             assert_eq!((node(&g), at(&g, 1), at(&g, 2)), (was, Value::Int(11), Value::Int(21)));
         }
+    }
+
+    #[test]
+    fn a_field_is_found_where_it_was_last_or_by_search() {
+        use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+        let rec = |ids: &[u32]| Value::Func(Arc::new(Func::new(ids.iter().map(|i| Value::Str(*i)).collect(), ids.iter().map(|i| Value::Int(*i as i64 * 10)).collect())));
+        let (wide, narrow) = (rec(&[3, 5, 9]), rec(&[5, 9]));
+        // from every place a hint can have, also one past the end
+        for start in 0..5 {
+            let hint = AtomicU32::new(start);
+            assert_eq!(wide.field_hinted(9, &hint).unwrap(), &Value::Int(90));
+            assert_eq!(hint.load(Relaxed), 2, "where it was found is tried next");
+            // a record of another shape has it elsewhere: found, and the place kept
+            assert_eq!(narrow.field_hinted(9, &hint).unwrap(), &Value::Int(90));
+            assert_eq!(hint.load(Relaxed), 1);
+            assert_eq!(wide.field_hinted(9, &hint).unwrap(), &Value::Int(90));
+            assert!(narrow.field_hinted(3, &hint).is_err(), "no such field");
+            assert!(Value::Int(1).field_hinted(3, &hint).is_err(), "not a record");
+        }
+    }
+
+    #[test]
+    fn a_records_hash_from_its_fields_is_the_records() {
+        let inner = Value::Set(vec![Value::Int(1), Value::Int(2)].into());
+        let lazy = Value::Lazy(Arc::new(Lazy::Subset(inner.clone())));
+        let fields = [(4u32, Value::Int(7)), (6, inner.clone()), (8, Value::Str(2)), (11, lazy.clone())];
+        let rec = Value::func_sorted(fields.iter().map(|(k, v)| (Value::Str(*k), v.clone().normalized().unwrap())).collect());
+        let mut h = record_hash(fields.len());
+        for (k, v) in &fields {
+            record_hash_field(&mut h, *k, v).unwrap();
+        }
+        assert_eq!(h, rec.hash());
+        let mut h = record_hash(1);
+        assert!(record_hash_field(&mut h, 4, &Value::Lazy(Arc::new(Lazy::Nat))).is_err(), "an infinite set is an error, as in the record");
     }
 
     #[test]
