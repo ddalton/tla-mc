@@ -13,7 +13,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 #[cfg(unix)]
@@ -65,15 +65,49 @@ pub fn raise_fd_limit() {}
 const SHARDS: usize = 1024;
 /// fingerprints per block of a shard's disk run (one read per lookup)
 const BLOCK: usize = 128;
+/// A thread adds its inserts to the set's estimate once in this many: one
+/// write to a line every thread shares in 64 inserts, not one in each.
+const FLUSH: u64 = 64;
+/// Places for the threads' own counters. A thread takes one by its number;
+/// past this many threads two share one, which the counters allow.
+const SLOTS: usize = 1024;
 
-/// Open addressing over u64; 0 marks an empty slot (a fingerprint of 0 is
-/// stored as 1, as TLC folds its own reserved value). A table may have any
-/// number of slots, so its last growth stops at the memory budget, not at
-/// the power of two under it (#19: `-fpmem 16000` held 2^20 slots a shard,
-/// half of what it allowed).
-struct Table {
-    t: Vec<u64>,
-    n: usize,
+/// On cache lines of its own, so that one thread's writes do not take the
+/// line from under another's.
+#[repr(align(128))]
+struct Padded<T>(T);
+
+/// A thread's own counters (see `FpSet`).
+struct Slot {
+    /// the operations it is in the middle of
+    active: AtomicUsize,
+    /// the fingerprints it has put in the in-memory tables since they
+    /// were last spilled
+    added: AtomicU64,
+}
+
+static THREADS: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    static MY_SLOT: usize = THREADS.fetch_add(1, Ordering::Relaxed) % SLOTS;
+}
+
+/// A table of `n` empty slots. Open addressing over u64; 0 marks an empty
+/// slot (a fingerprint of 0 is stored as 1, as TLC folds its own reserved
+/// value). A slot is written once, from 0 to a fingerprint, and nothing is
+/// ever removed. A table may have any number of slots, so its last growth
+/// stops at the memory budget, not at the power of two under it (#19:
+/// `-fpmem 16000` held 2^20 slots a shard, half of what it allowed).
+fn table(n: usize) -> Box<[AtomicU64]> {
+    let layout = std::alloc::Layout::array::<AtomicU64>(n).expect("a fingerprint table's size");
+    // SAFETY: n is not 0; zeroed memory is n AtomicU64s holding 0 (the type
+    // has u64's representation), and Box frees it with this same layout
+    unsafe {
+        let p = std::alloc::alloc_zeroed(layout) as *mut AtomicU64;
+        if p.is_null() {
+            std::alloc::handle_alloc_error(layout);
+        }
+        Box::from_raw(std::ptr::slice_from_raw_parts_mut(p, n))
+    }
 }
 
 /// The slot key `fp` starts at in a table of `len`: a multiply-shift of
@@ -85,56 +119,60 @@ fn slot(fp: u64, len: usize) -> usize {
     ((fp.wrapping_mul(0xD6E8_FEB8_6659_FD93) as u128 * len as u128) >> 64) as usize
 }
 
-impl Table {
-    /// Insert `fp`, not in the table yet, growing toward `max_len` slots
-    /// (FpSet spills a shard at `max_len` before it gets here).
-    fn insert_new(&mut self, fp: u64, max_len: usize) {
-        if (self.n + 1) * 4 > self.t.len() * 3 && self.t.len() < max_len {
-            self.grow(max_len);
+/// Where a lookup of `fp` ends.
+enum Find {
+    There,
+    /// at this slot, the first empty one of its probe sequence
+    Empty(usize),
+    /// nowhere: no slot is empty
+    Full,
+}
+
+#[inline]
+fn find(t: &[AtomicU64], fp: u64) -> Find {
+    let len = t.len();
+    let mut i = slot(fp, len);
+    for _ in 0..len {
+        let x = t[i].load(Ordering::Relaxed);
+        if x == fp {
+            return Find::There;
         }
-        let len = self.t.len();
-        let mut i = slot(fp, len);
-        while self.t[i] != 0 {
-            i += 1;
-            if i == len {
-                i = 0;
-            }
+        if x == 0 {
+            return Find::Empty(i);
         }
-        self.t[i] = fp;
-        self.n += 1;
-    }
-    fn contains(&self, fp: u64) -> bool {
-        let len = self.t.len();
-        let mut i = slot(fp, len);
-        loop {
-            let x = self.t[i];
-            if x == fp {
-                return true;
-            }
-            if x == 0 {
-                return false;
-            }
-            i += 1;
-            if i == len {
-                i = 0;
-            }
+        i += 1;
+        if i == len {
+            i = 0;
         }
     }
-    fn grow(&mut self, max_len: usize) {
-        let cap = (self.t.len() * 2).clamp(1024, max_len.max(1024));
-        let old = std::mem::replace(&mut self.t, vec![0; cap]);
-        self.n = 0;
-        for fp in old {
-            if fp != 0 {
-                self.insert_new(fp, max_len);
+    Find::Full
+}
+
+/// Put `fp` in the first empty slot from `i` on, where a lookup of it
+/// ended: true if this call put it there, false if another thread's did
+/// first, None if no slot is left. Every thread putting `fp` walks the same
+/// slots in the same order and a filled slot never changes, so the
+/// compare-and-swap lets one of them through.
+#[inline]
+fn claim(t: &[AtomicU64], fp: u64, mut i: usize) -> Option<bool> {
+    let len = t.len();
+    for _ in 0..len {
+        let mut x = t[i].load(Ordering::Relaxed);
+        if x == 0 {
+            match t[i].compare_exchange(0, fp, Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => return Some(true),
+                Err(y) => x = y,
             }
         }
+        if x == fp {
+            return Some(false);
+        }
+        i += 1;
+        if i == len {
+            i = 0;
+        }
     }
-    /// Is the table at `max_len` slots and 3/4 full, so the next insert
-    /// would grow it past that?
-    fn full(&self, max_len: usize) -> bool {
-        (self.n + 1) * 4 > self.t.len() * 3 && self.t.len() >= max_len
-    }
+    None
 }
 
 /// A shard's fingerprints on disk: one sorted file, and the first
@@ -207,23 +245,114 @@ impl Run {
     }
 }
 
+/// A shard: the fingerprints whose top ten bits are its number.
 struct Shard {
-    mem: Table,
-    run: Run,
+    mem: std::cell::UnsafeCell<Box<[AtomicU64]>>,
+    run: std::cell::UnsafeCell<Run>,
 }
 
+// SAFETY: a shard's cells are read by any thread between rounds and written
+// only within a round, by the one thread the round gave the shard to (see
+// `FpSet`); the table's slots are atomic.
+unsafe impl Sync for Shard {}
+
+/// The state every operation reads and only a round writes.
+struct Gate {
+    /// a round is on: no operation may start
+    on: AtomicBool,
+    /// rounds so far
+    rounds: AtomicU64,
+}
+
+/// A round's work, for the threads it stops to share: each takes shards
+/// from `next` until none is left.
+struct Job {
+    /// Some(n): every table grows to n slots. None: every table is merged
+    /// into its shard's file and emptied.
+    grow_to: Option<usize>,
+    next: AtomicUsize,
+    done: AtomicUsize,
+    err: Mutex<Option<String>>,
+}
+
+impl Job {
+    fn run(&self, fps: &FpSet) {
+        loop {
+            let i = self.next.fetch_add(1, Ordering::SeqCst);
+            if i >= SHARDS {
+                return;
+            }
+            // SAFETY: this job's round is on and has not ended (it waits
+            // for `done`), and `next` gave shard i to this thread alone
+            if let Err(e) = unsafe { fps.rebuild(i, self.grow_to) } {
+                self.err.lock().unwrap().get_or_insert(e);
+            }
+            self.done.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+
+/// The seen set: the fingerprints of every state found, in 1024 shards,
+/// each an in-memory table and, past the memory budget, a sorted file.
+///
+/// A lookup or an insert takes no lock. It reads the shard's table, and an
+/// insert claims an empty slot by compare-and-swap, so that threads meeting
+/// in one shard, as 192 workers do all the time, neither wait for each other
+/// nor pass a lock's cache line between them. (With a mutex a shard, at 192
+/// workers a fifth of FlintReplicationBounceRaceFixed's CPU time was in
+/// `contains` and `insert`, and sixteen times the shards made
+/// FlintExtentsCommit 8% faster: 2026-12-13.) What a thread writes for each
+/// operation is its own `Slot`.
+///
+/// What cannot be done under other threads' feet is done in a round: the
+/// tables growing, or their fingerprints going to disk at the budget.
+/// The thread that finds the tables three quarters full sets `gate.on`,
+/// waits for the operations under way to end (each thread's `Slot::active`),
+/// and then has the tables to itself and to the threads that find the gate
+/// shut: they take shards from the round's `Job` and rebuild them too, so a
+/// round costs the machine about what the shards' own growing did, spread
+/// over the workers. Every shard's table has the same length; the keys
+/// spread evenly, so they fill together.
+///
+/// Why this is sound. A thread starts an operation by adding 1 to its
+/// `active` and then reading `gate.on`; a round sets `gate.on` and then reads
+/// every `active`. Both orders are sequentially consistent, so either the
+/// round sees the operation and waits for it, or the operation sees the
+/// round, takes its 1 back and waits. Between rounds nothing replaces a
+/// table or a run, and a slot goes from 0 to a fingerprint once.
 pub struct FpSet {
-    shards: Box<[Mutex<Shard>]>,
+    shards: Box<[Shard]>,
+    slots: Box<[Padded<Slot>]>,
+    gate: Padded<Gate>,
+    /// the fingerprints in the in-memory tables, to within FLUSH a thread:
+    /// what starts a round
+    mem_est: Padded<AtomicU64>,
+    /// held for a round, and by whoever else reads every shard
+    round: Mutex<()>,
+    job: Mutex<Option<Arc<Job>>>,
+    /// fingerprints in the tables that no slot's `added` counts (after a
+    /// round that failed part way)
+    carry: AtomicU64,
     /// the most slots one shard's table may hold before it spills
     max_len: usize,
     dir: PathBuf,
-    /// spills so far (for progress lines)
+    /// shards spilled so far (for progress lines)
     pub spills: AtomicU64,
 }
 
 impl Default for FpSet {
     fn default() -> FpSet {
         FpSet::new(u64::MAX, PathBuf::new())
+    }
+}
+
+/// An operation under way: its thread's `active` is up until this drops.
+struct Op<'a>(&'a Slot);
+
+impl Drop for Op<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        self.0.active.fetch_sub(1, Ordering::Release);
     }
 }
 
@@ -246,62 +375,245 @@ impl FpSet {
     /// `mem_bytes`: what the in-memory tables may use in all; past it,
     /// shards spill to sorted files in `dir`.
     pub fn new(mem_bytes: u64, dir: PathBuf) -> FpSet {
+        FpSet::sized(1024, max_len(mem_bytes), dir)
+    }
+
+    /// Tables of `first` slots a shard, to grow to `max_len` at most.
+    fn sized(first: usize, max_len: usize, dir: PathBuf) -> FpSet {
         FpSet {
-            shards: (0..SHARDS).map(|_| Mutex::new(Shard { mem: Table { t: vec![0; 1024], n: 0 }, run: Run::default() })).collect(),
-            max_len: max_len(mem_bytes),
+            shards: (0..SHARDS).map(|_| Shard { mem: table(first).into(), run: Run::default().into() }).collect(),
+            slots: (0..SLOTS).map(|_| Padded(Slot { active: AtomicUsize::new(0), added: AtomicU64::new(0) })).collect(),
+            gate: Padded(Gate { on: AtomicBool::new(false), rounds: AtomicU64::new(0) }),
+            mem_est: Padded(AtomicU64::new(0)),
+            round: Mutex::new(()),
+            job: Mutex::new(None),
+            carry: AtomicU64::new(0),
+            max_len,
             dir,
             spills: AtomicU64::new(0),
         }
     }
 
     #[inline]
-    fn shard(&self, fp: u64) -> &Mutex<Shard> {
+    fn shard(&self, fp: u64) -> &Shard {
         // high bits pick the shard; the table remixes the whole key (`slot`)
         &self.shards[(fp >> 54) as usize % SHARDS]
+    }
+
+    /// Start an operation: after this, and until the `Op` drops, no round
+    /// begins, so the shards' tables and runs stay as they are.
+    #[inline]
+    fn enter(&self) -> Op<'_> {
+        let slot = &self.slots[MY_SLOT.with(|s| *s)].0;
+        loop {
+            slot.active.fetch_add(1, Ordering::SeqCst);
+            if !self.gate.0.on.load(Ordering::SeqCst) {
+                return Op(slot);
+            }
+            slot.active.fetch_sub(1, Ordering::SeqCst);
+            self.join();
+        }
+    }
+
+    /// A shard's table and run as an operation may read them.
+    #[inline]
+    fn read<'a>(&'a self, sh: &'a Shard, _op: &'a Op<'_>) -> (&'a [AtomicU64], &'a Run) {
+        // SAFETY: an operation is under way (`_op`), so no round is; only a
+        // round writes these cells
+        unsafe { (&**sh.mem.get(), &*sh.run.get()) }
     }
 
     /// true if fp was new
     pub fn insert(&self, fp: u64) -> R<bool> {
         let fp = fp.max(1);
-        let i = (fp >> 54) as usize % SHARDS;
-        let mut s = self.shards[i].lock().unwrap();
-        if s.mem.contains(fp) || s.run.contains(fp)? {
-            return Ok(false);
+        let sh = self.shard(fp);
+        loop {
+            let op = self.enter();
+            let (t, run) = self.read(sh, &op);
+            let round = self.gate.0.rounds.load(Ordering::Relaxed);
+            let put = match find(t, fp) {
+                Find::There => return Ok(false),
+                Find::Empty(i) => {
+                    if run.contains(fp)? {
+                        return Ok(false);
+                    }
+                    claim(t, fp, i)
+                }
+                Find::Full => {
+                    if run.contains(fp)? {
+                        return Ok(false);
+                    }
+                    None
+                }
+            };
+            match put {
+                Some(false) => return Ok(false),
+                Some(true) => {
+                    let n = op.0.added.fetch_add(1, Ordering::Relaxed) + 1;
+                    let full = n % FLUSH == 0 && {
+                        let est = self.mem_est.0.fetch_add(FLUSH, Ordering::Relaxed) + FLUSH;
+                        est * 4 > (SHARDS * t.len()) as u64 * 3
+                    };
+                    drop(op);
+                    if full {
+                        self.make_room(round)?;
+                    }
+                    return Ok(true);
+                }
+                // not one slot left in this shard's table (the estimate
+                // lags, and a small table can fill ahead of the others)
+                None => {
+                    drop(op);
+                    self.make_room(round)?;
+                }
+            }
         }
-        if s.mem.full(self.max_len) {
-            self.spill(i, &mut s)?;
-        }
-        s.mem.insert_new(fp, self.max_len);
-        Ok(true)
     }
 
     pub fn contains(&self, fp: u64) -> R<bool> {
         let fp = fp.max(1);
-        let s = self.shard(fp).lock().unwrap();
-        Ok(s.mem.contains(fp) || s.run.contains(fp)?)
+        let sh = self.shard(fp);
+        let op = self.enter();
+        let (t, run) = self.read(sh, &op);
+        Ok(matches!(find(t, fp), Find::There) || run.contains(fp)?)
     }
 
     pub fn len(&self) -> usize {
-        self.shards
-            .iter()
-            .map(|s| {
-                let s = s.lock().unwrap();
-                s.mem.n + s.run.len as usize
-            })
-            .sum()
+        // no round while the shards are read: exact once the inserts stop
+        let _one = self.round.lock().unwrap();
+        // SAFETY: `round` is held, so no round is on; only a round writes a run
+        let on_disk: u64 = self.shards.iter().map(|sh| unsafe { (&*sh.run.get()).len }).sum();
+        let mem: u64 = self.slots.iter().map(|s| s.0.added.load(Ordering::Relaxed)).sum();
+        (on_disk + mem + self.carry.load(Ordering::Relaxed)) as usize
+    }
+
+    /// Shut the gate and wait for the operations under way. The caller
+    /// holds `round`.
+    fn halt(&self) {
+        self.gate.0.on.store(true, Ordering::SeqCst);
+        for s in self.slots.iter() {
+            let mut spins = 0u32;
+            while s.0.active.load(Ordering::SeqCst) != 0 {
+                spins += 1;
+                if spins < 128 {
+                    std::hint::spin_loop();
+                } else {
+                    std::thread::yield_now();
+                }
+            }
+        }
+    }
+
+    fn resume(&self) {
+        self.gate.0.rounds.fetch_add(1, Ordering::SeqCst);
+        self.gate.0.on.store(false, Ordering::SeqCst);
+    }
+
+    /// What a thread does that finds the gate shut: share the round's
+    /// work, then wait for its end.
+    #[cold]
+    fn join(&self) {
+        let mut spins = 0u32;
+        while self.gate.0.on.load(Ordering::SeqCst) {
+            let job = self.job.lock().unwrap().clone();
+            if let Some(job) = job {
+                job.run(self);
+                // nothing left to take: sleep until the round is over
+                drop(self.round.lock().unwrap());
+                return;
+            }
+            // the round is still waiting for operations to end
+            spins += 1;
+            if spins < 128 {
+                std::hint::spin_loop();
+            } else {
+                std::thread::yield_now();
+            }
+        }
+    }
+
+    /// A round, unless one has run since the caller read `round` from the
+    /// gate: the tables double, or at the memory budget are spilled.
+    #[cold]
+    fn make_room(&self, round: u64) -> R<()> {
+        if self.gate.0.on.load(Ordering::SeqCst) {
+            self.join();
+        }
+        let _one = self.round.lock().unwrap();
+        if self.gate.0.rounds.load(Ordering::SeqCst) != round {
+            return Ok(());
+        }
+        self.halt();
+        // SAFETY: the gate is shut and no operation is under way
+        let len = unsafe { (&*self.shards[0].mem.get()).len() };
+        // a table doubles until that would pass the budget, then grows to it
+        let grow_to = (len < self.max_len).then(|| (len * 2).min(self.max_len));
+        let job = Arc::new(Job { grow_to, next: AtomicUsize::new(0), done: AtomicUsize::new(0), err: Mutex::new(None) });
+        *self.job.lock().unwrap() = Some(job.clone());
+        job.run(self);
+        while job.done.load(Ordering::SeqCst) < SHARDS {
+            std::thread::yield_now();
+        }
+        *self.job.lock().unwrap() = None;
+        let err = job.err.lock().unwrap().take();
+        if grow_to.is_none() {
+            // the tables are empty again, and so are the threads' counts
+            // of what they hold; after a failure, count what is left
+            let left: u64 = match err {
+                None => 0,
+                // SAFETY: as above; the helpers are done
+                Some(_) => self.shards.iter().map(|sh| unsafe { (&*sh.mem.get()).iter().filter(|x| x.load(Ordering::Relaxed) != 0).count() as u64 }).sum(),
+            };
+            self.slots.iter().for_each(|s| s.0.added.store(0, Ordering::Relaxed));
+            self.carry.store(left, Ordering::Relaxed);
+            self.mem_est.0.store(left, Ordering::Relaxed);
+        }
+        self.resume();
+        err.map_or(Ok(()), Err)
+    }
+
+    /// Shard i's part of a round: its table into one of `grow_to` slots,
+    /// or into its file.
+    ///
+    /// # Safety
+    /// Within a round, by the one thread the round's job gave shard i to.
+    unsafe fn rebuild(&self, i: usize, grow_to: Option<usize>) -> R<()> {
+        let sh = &self.shards[i];
+        // SAFETY: the caller's
+        let (mem, run) = unsafe { (&mut *sh.mem.get(), &mut *sh.run.get()) };
+        let Some(n) = grow_to else { return self.spill(i, mem, run) };
+        let mut new = table(n);
+        for x in mem.iter_mut() {
+            let fp = *x.get_mut();
+            if fp != 0 {
+                let mut j = slot(fp, n);
+                while *new[j].get_mut() != 0 {
+                    j += 1;
+                    if j == n {
+                        j = 0;
+                    }
+                }
+                *new[j].get_mut() = fp;
+            }
+        }
+        *mem = new;
+        Ok(())
     }
 
     /// Merge shard i's table into its sorted file: a new file, renamed over
     /// the old, so a checkpoint's link to the old one stays intact.
-    fn spill(&self, i: usize, s: &mut Shard) -> R<()> {
-        let mut mem: Vec<u64> = s.mem.t.iter().copied().filter(|&x| x != 0).collect();
+    fn spill(&self, i: usize, table: &mut [AtomicU64], run: &mut Run) -> R<()> {
+        let mut mem: Vec<u64> = table.iter_mut().map(|x| *x.get_mut()).filter(|&x| x != 0).collect();
+        if mem.is_empty() {
+            return Ok(());
+        }
         mem.sort_unstable();
         io("creating the metadir", fs::create_dir_all(&self.dir))?;
         let path = self.dir.join(format!("fpset-{i}.bin"));
         let tmp = self.dir.join(format!("fpset-{i}.tmp"));
         let mut w = BufWriter::with_capacity(1 << 20, io("fingerprint file", File::create(&tmp))?);
         let mut index = Vec::new();
-        let mut bloom = bloom_for(s.run.len + mem.len() as u64);
+        let mut bloom = bloom_for(run.len + mem.len() as u64);
         let mut n = 0u64;
         let mut put = |fp: u64, w: &mut BufWriter<File>| -> R<()> {
             if n as usize % BLOCK == 0 {
@@ -311,7 +623,7 @@ impl FpSet {
             n += 1;
             io("fingerprint file", w.write_all(&fp.to_le_bytes()))
         };
-        let mut old = match &s.run.file {
+        let mut old = match &run.file {
             Some((_, p)) => Some(BufReader::with_capacity(1 << 20, io("fingerprint file", File::open(p))?)),
             None => None,
         };
@@ -347,9 +659,8 @@ impl FpSet {
         drop(w);
         io("fingerprint file", fs::rename(&tmp, &path))?;
         let f = io("fingerprint file", File::open(&path))?;
-        s.run = Run { file: Some((f, path)), len: n, index, bloom };
-        s.mem.t.iter_mut().for_each(|x| *x = 0);
-        s.mem.n = 0;
+        *run = Run { file: Some((f, path)), len: n, index, bloom };
+        table.iter_mut().for_each(|x| *x.get_mut() = 0);
         self.spills.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
@@ -357,13 +668,17 @@ impl FpSet {
     /// Into a checkpoint directory: each shard's disk run hard-linked,
     /// the in-memory fingerprints written out.
     fn save(&self, dir: &Path) -> R<()> {
+        // no round while the shards are read
+        let _one = self.round.lock().unwrap();
         let mut w = BufWriter::with_capacity(1 << 20, io("create", File::create(dir.join("fps.bin")))?);
-        for (i, s) in self.shards.iter().enumerate() {
-            let s = s.lock().unwrap();
-            for &fp in s.mem.t.iter().filter(|&&x| x != 0) {
+        for (i, sh) in self.shards.iter().enumerate() {
+            // SAFETY: `round` is held, so no round is on; only a round
+            // writes these cells
+            let (mem, run) = unsafe { (&**sh.mem.get(), &*sh.run.get()) };
+            for fp in mem.iter().map(|x| x.load(Ordering::Relaxed)).filter(|&x| x != 0) {
                 io("write", w.write_all(&fp.to_le_bytes()))?;
             }
-            if let Some((f, p)) = &s.run.file {
+            if let Some((f, p)) = &run.file {
                 io("sync", f.sync_all())?;
                 io("checkpoint", fs::hard_link(p, dir.join(format!("fpset-{i}.bin"))))?;
             }
@@ -373,7 +688,8 @@ impl FpSet {
     }
 
     fn load(&self, dir: &Path) -> R<()> {
-        for (i, s) in self.shards.iter().enumerate() {
+        let mut runs = Vec::new();
+        for i in 0..SHARDS {
             let src = dir.join(format!("fpset-{i}.bin"));
             if src.exists() {
                 // adopt a link of the checkpoint's run; a later spill
@@ -382,8 +698,18 @@ impl FpSet {
                 let own = self.dir.join(format!("fpset-{i}.bin"));
                 let _ = fs::remove_file(&own);
                 io("checkpoint", fs::hard_link(&src, &own))?;
-                s.lock().unwrap().run = Run::open(own)?;
+                runs.push((i, Run::open(own)?));
             }
+        }
+        if !runs.is_empty() {
+            let _one = self.round.lock().unwrap();
+            self.halt();
+            for (i, run) in runs {
+                // SAFETY: the gate is shut, no operation is under way, and
+                // this round has no job: no other thread is at the shards
+                unsafe { *self.shards[i].run.get() = run };
+            }
+            self.resume();
         }
         let mut r = BufReader::with_capacity(1 << 20, io("open", File::open(dir.join("fps.bin")))?);
         let mut b = [0u8; 8];
@@ -1244,42 +1570,159 @@ pub fn recover(meta: &Meta, source_hash: u64, nvars: usize, fps: &FpSet, trace: 
 mod tests {
     use super::*;
 
-    /// Distinct keys, all in shard 0 (the top 10 bits clear).
+    /// `n` distinct keys spread over every shard (splitmix64).
     fn keys(n: usize) -> Vec<u64> {
         let mut x = 0x2545_F491_4F6C_DD1Du64;
         (0..n)
             .map(|_| {
-                // splitmix64
                 x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
                 let mut z = x;
                 z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
                 z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-                ((z ^ (z >> 31)) >> 10).max(1)
+                (z ^ (z >> 31)).max(1)
             })
             .collect()
     }
 
+    fn table_len(fps: &FpSet) -> usize {
+        let _one = fps.round.lock().unwrap();
+        // SAFETY: `round` is held, so no round is on
+        unsafe { (&*fps.shards[0].mem.get()).len() }
+    }
+
+    fn test_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("tla-mc-fpset-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        d
+    }
+
+    /// Every thread puts every key, each from its own place in the list:
+    /// how many of the puts were told the key was new.
+    fn put_from_threads(fps: &FpSet, ks: &[u64], threads: usize) -> u64 {
+        let new = AtomicU64::new(0);
+        std::thread::scope(|s| {
+            for t in 0..threads {
+                let new = &new;
+                s.spawn(move || {
+                    let from = ks.len() / threads * t;
+                    let mut mine = 0;
+                    for i in 0..ks.len() {
+                        let k = ks[(from + i) % ks.len()];
+                        if fps.insert(k).unwrap() {
+                            mine += 1;
+                        } else {
+                            assert!(fps.contains(k).unwrap());
+                        }
+                    }
+                    new.fetch_add(mine, Ordering::Relaxed);
+                });
+            }
+        });
+        new.load(Ordering::Relaxed)
+    }
+
     #[test]
-    fn a_shard_fills_to_its_budget_not_to_the_power_of_two_under_it() {
+    fn threads_putting_the_same_keys_find_each_new_once_while_the_tables_grow() {
+        // tables of 16 slots a shard, 1,600,000 keys from eight threads:
+        // the tables double eight times under them
+        let fps = FpSet::sized(16, usize::MAX / 2, PathBuf::new());
+        let ks = keys(1_600_000);
+        assert_eq!(put_from_threads(&fps, &ks, 8), ks.len() as u64);
+        assert_eq!(fps.len(), ks.len());
+        assert_eq!(table_len(&fps), 4096);
+        assert_eq!(fps.spills.load(Ordering::Relaxed), 0);
+        assert!(ks.iter().all(|&k| fps.contains(k).unwrap() && !fps.insert(k).unwrap()));
+        assert!(!fps.contains(0x1234_5678_9ABC_DEF0).unwrap());
+        assert_eq!(fps.len(), ks.len());
+    }
+
+    #[test]
+    fn threads_putting_the_same_keys_find_each_new_once_while_the_tables_spill() {
+        // a budget of 64 slots a shard: nothing grows, and the tables go to
+        // their files each time they are three quarters full, five times
+        let dir = test_dir("spill");
+        let fps = FpSet::sized(64, 64, dir.clone());
+        let ks = keys(250_000);
+        assert_eq!(put_from_threads(&fps, &ks, 6), ks.len() as u64);
+        assert_eq!(fps.len(), ks.len());
+        assert_eq!(table_len(&fps), 64);
+        assert!(fps.spills.load(Ordering::Relaxed) >= 4 * SHARDS as u64);
+        assert!(ks.iter().all(|&k| fps.contains(k).unwrap() && !fps.insert(k).unwrap()));
+        assert!(!fps.contains(0x1234_5678_9ABC_DEF0).unwrap());
+        assert_eq!(fps.len(), ks.len());
+        drop(fps);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_shard_that_fills_ahead_of_the_others_makes_room() {
+        // every key in shard 0 (the top ten bits clear): the count of all
+        // the tables never asks for a round, the full table does
+        let ks: Vec<u64> = keys(5000).into_iter().map(|k| (k >> 10).max(1)).collect();
+        let fps = FpSet::default();
+        assert!(ks.iter().all(|&k| fps.insert(k).unwrap()));
+        assert_eq!(table_len(&fps), 8192);
+        assert_eq!(fps.len(), 5000);
+        assert!(ks.iter().all(|&k| fps.contains(k).unwrap() && !fps.insert(k).unwrap()));
+        // at the budget it is spilled instead, alone
+        let dir = test_dir("one-shard");
+        let fps = FpSet::new((SHARDS * 8 * 1024) as u64, dir.clone());
+        assert!(ks[..3000].iter().all(|&k| fps.insert(k).unwrap()));
+        assert_eq!(table_len(&fps), 1024);
+        assert_eq!(fps.spills.load(Ordering::Relaxed), 2);
+        assert_eq!(fps.len(), 3000);
+        assert!(ks[..3000].iter().all(|&k| fps.contains(k).unwrap() && !fps.insert(k).unwrap()));
+        assert!(!fps.contains(ks[3000]).unwrap());
+        drop(fps);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_saved_set_loads_with_what_was_in_memory_and_on_disk() {
+        let (dir, ck, dir2) = (test_dir("save"), test_dir("save-ckpt"), test_dir("save-load"));
+        let fps = FpSet::sized(64, 64, dir.clone());
+        let ks = keys(120_000);
+        assert_eq!(put_from_threads(&fps, &ks, 4), ks.len() as u64);
+        let spills = fps.spills.load(Ordering::Relaxed);
+        assert!(spills >= SHARDS as u64);
+        fs::create_dir_all(&ck).unwrap();
+        fps.save(&ck).unwrap();
+        // some of it was still in memory
+        assert!(fs::metadata(ck.join("fps.bin")).unwrap().len() > 0);
+        let back = FpSet::sized(64, 64, dir2.clone());
+        back.load(&ck).unwrap();
+        assert_eq!(back.len(), ks.len());
+        assert!(ks.iter().all(|&k| back.contains(k).unwrap() && !back.insert(k).unwrap()));
+        assert!(back.insert(0x1234_5678_9ABC_DEF0).unwrap());
+        assert_eq!(back.len(), ks.len() + 1);
+        // the set saved goes on as it was
+        assert!(ks.iter().all(|&k| fps.contains(k).unwrap()));
+        assert_eq!(fps.len(), ks.len());
+        drop((fps, back));
+        for d in [dir, ck, dir2] {
+            let _ = fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn the_tables_fill_to_their_budget_not_to_the_power_of_two_under_it() {
         // 1500 slots a shard: the tables went to 1024 and spilled at 768
         let mem = (SHARDS * 8 * 1500) as u64;
-        assert_eq!(fp_capacity(mem), Some((SHARDS as u64 * 1125, mem)));
-        let dir = std::env::temp_dir().join(format!("tla-mc-fpset-test-{}", std::process::id()));
+        let held = SHARDS * 1125;
+        assert_eq!(fp_capacity(mem), Some((held as u64, mem)));
+        let dir = test_dir("budget");
         let fps = FpSet::new(mem, dir.clone());
-        let ks = keys(1126);
-        for &k in &ks[..1125] {
-            assert!(fps.insert(k).unwrap());
-        }
-        assert_eq!(fps.spills.load(Ordering::Relaxed), 0, "1125 keys fill 3/4 of 1500 slots");
-        assert_eq!(fps.shards[0].lock().unwrap().mem.t.len(), 1500);
-        // the next one spills the shard; every key is still there, once
-        assert!(fps.insert(ks[1125]).unwrap());
-        assert_eq!(fps.spills.load(Ordering::Relaxed), 1);
-        for &k in &ks {
-            assert!(fps.contains(k).unwrap());
-            assert!(!fps.insert(k).unwrap());
-        }
-        assert_eq!(fps.len(), 1126);
+        let ks = keys(held + FLUSH as usize);
+        assert!(ks[..held].iter().all(|&k| fps.insert(k).unwrap()));
+        assert_eq!(fps.spills.load(Ordering::Relaxed), 0, "1125 keys a shard fill 3/4 of 1500 slots");
+        assert_eq!(table_len(&fps), 1500);
+        // the thread's next count of its inserts finds the tables over, and
+        // every shard goes to its file; every key is still there, once
+        assert!(ks[held..].iter().all(|&k| fps.insert(k).unwrap()));
+        assert_eq!(fps.spills.load(Ordering::Relaxed), SHARDS as u64);
+        assert_eq!(table_len(&fps), 1500);
+        assert!(ks.iter().step_by(97).all(|&k| fps.contains(k).unwrap() && !fps.insert(k).unwrap()));
+        assert_eq!(fps.len(), ks.len());
         drop(fps);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1313,18 +1756,18 @@ mod tests {
     fn keys_that_differ_only_in_their_low_bits_spread_over_the_table() {
         // a shard's keys on one cluster node share their top and middle
         // bits: probes stay short at 3/4 full
-        let mut t = Table { t: vec![0; 1024], n: 0 };
+        let t = table(1500);
         let base = 0x0001_2345_u64 << 40;
         let ks: Vec<u64> = (1..=1100u64).map(|x| base | x << 3).collect();
         for &k in &ks {
-            t.insert_new(k, 1500);
+            let Find::Empty(i) = find(&t, k) else { panic!("{k:x} in the table before it was put") };
+            assert_eq!(claim(&t, k, i), Some(true));
         }
-        assert_eq!(t.t.len(), 1500);
-        let len = t.t.len();
-        let probes: usize = ks.iter().map(|&k| (t.t.iter().position(|&x| x == k).unwrap() + len - slot(k, len)) % len + 1).sum();
+        let len = t.len();
+        let probes: usize = ks.iter().map(|&k| (t.iter().position(|x| x.load(Ordering::Relaxed) == k).unwrap() + len - slot(k, len)) % len + 1).sum();
         assert!(probes < ks.len() * 4, "{probes} probes for {} keys", ks.len());
-        assert!(ks.iter().all(|&k| t.contains(k)));
-        assert!(!t.contains(base | 1 << 3 | 1));
+        assert!(ks.iter().all(|&k| matches!(find(&t, k), Find::There)));
+        assert!(!matches!(find(&t, base | 1 << 3 | 1), Find::There));
     }
 
     #[test]

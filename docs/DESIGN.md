@@ -391,12 +391,22 @@ Beyond 4 workers the Mac adds efficiency cores, which add little.
 TLC's layout (`store.rs`):
 
 - the seen set holds **8-byte fingerprints** only (open addressing, 1024
-  shards), in memory up to `-fpmem` (default 1024 MB): a table doubles
-  until its next size would pass its share, and then grows to that share
+  shards). A lookup or an insert takes **no lock**: it reads the shard's
+  table, and an insert claims an empty slot by compare-and-swap, so the
+  workers that meet in a shard do not wait for each other or pass a lock's
+  cache line between them. What a worker writes for each operation is a
+  counter of its own. The tables grow, and spill, in a *round*: the worker
+  that finds them three quarters full shuts a gate, waits for the
+  operations under way, and rebuilds the shards together with every worker
+  that arrives at the gate meanwhile (`FpSet` in `store.rs` has the
+  argument for why this is sound);
+- it is in memory up to `-fpmem` (default 1024 MB): a table doubles until
+  its next size would pass its share, and then grows to that share
   exactly, its slots indexed by a multiply-shift of the key remixed (to
   0.4.2 a table had to be a power of two, so `-fpmem 16000` held 8 GB,
-  #19); past it a shard sorts its table and merges it into its own sorted
-  file (a new file, renamed over the old), keeping in memory only every 128th fingerprint
+  #19); past it each shard sorts its table and merges it into its own
+  sorted file (a new file,
+  renamed over the old), keeping in memory only every 128th fingerprint
   (for a one-block read) and a Bloom filter (~10 bits, 4 probes) so a new
   fingerprint rarely touches the disk — ~1.3 bytes of RAM per state on
   disk, so a billion states need ~1.3 GB of RAM and 8 GB of disk;
