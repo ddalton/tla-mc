@@ -110,6 +110,33 @@ fn table(n: usize) -> Box<[AtomicU64]> {
     }
 }
 
+/// Give a table's pages back to the system now, as it is about to be freed.
+/// The allocator would by itself, but only some milliseconds after the
+/// free, and a round that doubles the tables is over sooner than that at
+/// 192 workers: until then the old tables were in memory beside the new
+/// (FlintExtentsCommit's peak, 4.6 GB, rose by the 0.5 GB of its last
+/// doubling: 2026-12-14).
+#[cfg(target_os = "linux")]
+fn release(t: &mut [AtomicU64]) {
+    unsafe extern "C" {
+        fn madvise(addr: *mut std::ffi::c_void, len: usize, advice: i32) -> i32;
+    }
+    const MADV_DONTNEED: i32 = 4;
+    // whole 64 KiB units inside the table: a multiple of every page size
+    const UNIT: usize = 64 << 10;
+    let from = t.as_mut_ptr() as usize;
+    let (a, b) = (from.next_multiple_of(UNIT), (from + std::mem::size_of_val(t)) / UNIT * UNIT);
+    if b > a {
+        // SAFETY: the range is whole pages inside this table's allocation,
+        // which no one else can reach (`&mut`) and which is not read again;
+        // what the call does to them is what the allocator's own purge does
+        unsafe { madvise(a as *mut std::ffi::c_void, b - a, MADV_DONTNEED) };
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn release(_: &mut [AtomicU64]) {}
+
 /// The slot key `fp` starts at in a table of `len`: a multiply-shift of
 /// the key remixed. The shard is picked by the key's top bits and a
 /// cluster node by its middle ones, so a shard's keys on one node share
@@ -596,6 +623,7 @@ impl FpSet {
                 *new[j].get_mut() = fp;
             }
         }
+        release(mem);
         *mem = new;
         Ok(())
     }
