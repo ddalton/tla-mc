@@ -1,0 +1,5 @@
+LeanRefineProbe                      P   11.13  R   12.02  P/R 0.93x  distinct    1965383  rss GB 4.2 2.8  busy 90% 90%  [P 11.11 11.13 11.16 11.13 11.09 | R 12.17 12.11 11.97 12.02 11.97]
+geometric mean P/R at 192 workers: 0.926x over 1 models; lowest 0.93x, highest 0.93x
+LeanRefineProbe                      M   18.95  R   11.96  M/R 1.58x  distinct    1965383  rss GB 3.2 3.0  busy 90% 90%  [M 19.32 18.95 18.42 | R 11.96 11.90 11.98]
+geometric mean M/R at 192 workers: 1.585x over 1 models; lowest 1.58x, highest 1.58x
+REFINE DONE 14:41:41

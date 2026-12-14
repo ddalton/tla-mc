@@ -1,0 +1,28 @@
+tla-mc: FlintExtents (30 variables, 0 symmetry permutations), 192 workers, generated engine; loaded in 0.001s
+level 1: 1 states, wall 6.1 ms, workers busy 0%
+level 2: 7 states, wall 5.0 ms, workers busy 0%
+level 3: 21 states, wall 4.2 ms, workers busy 0%
+level 4: 79 states, wall 4.4 ms, workers busy 2%
+level 5: 404 states, wall 6.6 ms, workers busy 3%
+level 6: 1644 states, wall 12.4 ms, workers busy 13%
+level 7: 5277 states, wall 12.1 ms, workers busy 66%
+level 8: 14142 states, wall 20.8 ms, workers busy 16%
+level 9: 33919 states, wall 9.2 ms, workers busy 60%
+level 10: 76610 states, wall 19.4 ms, workers busy 52%
+level 11: 167200 states, wall 33.1 ms, workers busy 63%
+level 12: 345704 states, wall 51.8 ms, workers busy 78%
+level 13: 661880 states, wall 90.0 ms, workers busy 87%
+level 14: 1181875 states, wall 143.8 ms, workers busy 91%
+level 15: 1951361 states, wall 215.2 ms, workers busy 95%
+level 16: 2879001 states, wall 289.6 ms, workers busy 97%
+level 17: 3721630 states, wall 360.7 ms, workers busy 98%
+level 18: 4205795 states, wall 381.4 ms, workers busy 98%
+level 19: 4089398 states, wall 351.1 ms, workers busy 98%
+level 20: 3261087 states, wall 266.6 ms, workers busy 97%
+level 21: 2005268 states, wall 169.7 ms, workers busy 95%
+level 22: 895407 states, wall 72.5 ms, workers busy 86%
+level 23: 269616 states, wall 28.2 ms, workers busy 62%
+level 24: 48340 states, wall 19.9 ms, workers busy 14%
+level 25: 3716 states, wall 5.6 ms, workers busy 3%
+Model checking completed. No error has been found.
+264091654 states generated, 25819382 distinct states found. Depth 25. Checked in 2.629s (9821545 distinct/s).

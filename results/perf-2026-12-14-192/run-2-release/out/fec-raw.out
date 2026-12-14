@@ -1,0 +1,2 @@
+FlintExtentsCommit                   A    2.79  M    2.20  A/M 1.27x  distinct   25819382  rss GB 4.7 4.8  busy 92% 88%  [A 2.72 2.79 2.76 2.80 2.86 | M 2.23 2.17 2.21 2.17 2.20]
+geometric mean A/M at 192 workers: 1.266x over 1 models; lowest 1.27x, highest 1.27x

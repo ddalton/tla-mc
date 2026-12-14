@@ -1,0 +1,43 @@
+diff --git a/src/check.rs b/src/check.rs
+index 25a4903..bd2b10b 100644
+--- a/src/check.rs
++++ b/src/check.rs
+@@ -957,6 +957,7 @@ impl<'p> Checker<'p> {
+                         if let Err(e) = writer.push(&mut local_next, &mut enc) {
+                             fail(Failure::Eval(e, None));
+                         }
++                        store::release_thread_memory();
+                     });
+                 }
+             });
+diff --git a/src/store.rs b/src/store.rs
+index 1db070b..9d192d0 100644
+--- a/src/store.rs
++++ b/src/store.rs
+@@ -60,6 +60,26 @@ pub fn raise_fd_limit() {
+ #[cfg(not(unix))]
+ pub fn raise_fd_limit() {}
+ 
++/// Called by a worker as it finishes a level, before its thread ends: the
++/// allocator gives the thread's free pages back to the system now.
++///
++/// The workers are started anew for every level. A thread's free pages were
++/// kept for a while after it freed them (mimalloc's purge delay), and once
++/// the thread had ended they stayed with its heap, left for another thread
++/// to take over, so a run kept more resident than it held: at 192 workers on
++/// LeanRefineProbe, 4.4 GB resident against a peak of 1.9 GB when the pages
++/// went back at once (`MIMALLOC_PURGE_DELAY=0`, which costs the run 1.4x its
++/// time); 3.5 GB on main (2026-12-14). Once a level, a call costs nothing
++/// a worker would notice.
++pub fn release_thread_memory() {
++    unsafe extern "C" {
++        // mimalloc, the global allocator (lib.rs)
++        fn mi_collect(force: bool);
++    }
++    // SAFETY: mimalloc's own call; it frees nothing the program still holds
++    unsafe { mi_collect(true) }
++}
++
+ // ---- the fingerprint set ------------------------------------------------
+ 
+ const SHARDS: usize = 1024;

@@ -1,0 +1,20 @@
+LeanP1Size3L3W3 round 0: A reached level 44 (rss 414.29 GB, wall 407s), P level 44 (rss 413.59 GB, wall 307s)
+   level  14     1106494 states  done at A     1.1s  P     0.8s  A/P 1.36x   busy 96% 94%   peak GB 9.49 9.45   kernel s 3.7 2.1
+   level  16     3662839 states  done at A     3.2s  P     2.3s  A/P 1.41x   busy 99% 99%   peak GB 22.27 22.35   kernel s 5.1 3.1
+   level  18    11077904 states  done at A     9.4s  P     6.7s  A/P 1.40x   busy 99% 99%   peak GB 55.43 55.38   kernel s 8.0 7.0
+   level  20    27567376 states  done at A    24.3s  P    17.3s  A/P 1.41x   busy 100% 100%   peak GB 120.55 120.47   kernel s 14.6 19.0
+   level  22    51195045 states  done at A    57.6s  P    39.4s  A/P 1.46x   busy 100% 100%   peak GB 196.71 196.78   kernel s 62.5 141.3
+   level  24    73978323 states  done at A    99.1s  P    69.5s  A/P 1.43x   busy 100% 100%   peak GB 261.43 261.21   kernel s 100.8 180.8
+   level  26    94184699 states  done at A   153.0s  P   109.4s  A/P 1.40x   busy 100% 100%   peak GB 325.38 325.1   kernel s 160.2 248.4
+   level  28   114844369 states  done at A   219.6s  P   158.9s  A/P 1.38x   busy 100% 100%   peak GB 395.0 394.25   kernel s 240.9 333.4
+   level  30   127938729 states  done at A   293.1s  P   215.8s  A/P 1.36x   busy 100% 100%   peak GB 414.29 413.59   kernel s 328.0 419.3
+   level  32   100359274 states  done at A   353.0s  P   262.5s  A/P 1.34x   busy 100% 100%   peak GB 414.29 413.59   kernel s 391.6 484.8
+   level  34    55859751 states  done at A   384.7s  P   288.8s  A/P 1.33x   busy 100% 100%   peak GB 414.29 413.59   kernel s 417.5 524.8
+   level  36    30877188 states  done at A   399.0s  P   299.9s  A/P 1.33x   busy 100% 100%   peak GB 414.29 413.59   kernel s 430.4 537.2
+   level  38    11520605 states  done at A   403.9s  P   303.9s  A/P 1.33x   busy 99% 81%   peak GB 414.29 413.59   kernel s 437.1 545.0
+   level  40     3547247 states  done at A   405.4s  P   305.8s  A/P 1.33x   busy 97% 36%   peak GB 414.29 413.59   kernel s 438.9 548.5
+   level  42      737206 states  done at A   405.9s  P   306.0s  A/P 1.33x   busy 59% 79%   peak GB 414.29 413.59   kernel s 439.6 549.6
+   level  44       21984 states  done at A   405.9s  P   306.1s  A/P 1.33x   busy 10% 9%   peak GB 414.29 413.59   kernel s 439.6 549.7
+LeanP1Size3L3W3                      A  406.61  P  306.88  A/P 1.33x  distinct 1417691709  rss GB 414.3 413.6  busy 100% 100%  [A 406.61 | P 306.88]
+geometric mean A/P at 192 workers: 1.325x over 1 models; lowest 1.33x, highest 1.33x
+BIG3 DONE 16:07:08

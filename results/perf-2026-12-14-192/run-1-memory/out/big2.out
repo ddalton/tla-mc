@@ -1,0 +1,20 @@
+LeanP1Size3L3W3 round 0: M reached level 44 (rss 413.67 GB, wall 391s), F level 44 (rss 413.72 GB, wall 344s)
+   level  14     1106494 states  done at M     1.0s  F     0.8s  M/F 1.31x   busy 96% 95%   peak GB 9.59 9.71
+   level  16     3662839 states  done at M     3.1s  F     2.3s  M/F 1.36x   busy 99% 98%   peak GB 22.31 22.38
+   level  18    11077904 states  done at M     9.1s  F     6.7s  M/F 1.37x   busy 100% 99%   peak GB 55.38 55.36
+   level  20    27567376 states  done at M    23.5s  F    17.2s  M/F 1.37x   busy 100% 100%   peak GB 120.52 120.47
+   level  22    51195045 states  done at M    51.1s  F    37.3s  M/F 1.37x   busy 100% 100%   peak GB 196.64 196.75
+   level  24    73978323 states  done at M    91.6s  F    67.3s  M/F 1.36x   busy 100% 100%   peak GB 261.24 261.13
+   level  26    94184699 states  done at M   143.9s  F   123.8s  M/F 1.16x   busy 100% 100%   peak GB 325.22 325.07
+   level  28   114844369 states  done at M   207.6s  F   173.8s  M/F 1.19x   busy 100% 100%   peak GB 394.38 394.37
+   level  30   127938729 states  done at M   279.0s  F   251.1s  M/F 1.11x   busy 100% 100%   peak GB 413.67 413.72
+   level  32   100359274 states  done at M   337.5s  F   298.5s  M/F 1.13x   busy 100% 100%   peak GB 413.67 413.72
+   level  34    55859751 states  done at M   368.6s  F   324.6s  M/F 1.14x   busy 100% 100%   peak GB 413.67 413.72
+   level  36    30877188 states  done at M   382.7s  F   336.1s  M/F 1.14x   busy 100% 99%   peak GB 413.67 413.72
+   level  38    11520605 states  done at M   388.4s  F   340.8s  M/F 1.14x   busy 98% 77%   peak GB 413.67 413.72
+   level  40     3547247 states  done at M   390.1s  F   342.5s  M/F 1.14x   busy 96% 69%   peak GB 413.67 413.72
+   level  42      737206 states  done at M   390.6s  F   342.9s  M/F 1.14x   busy 82% 77%   peak GB 413.67 413.72
+   level  44       21984 states  done at M   390.6s  F   342.9s  M/F 1.14x   busy 7% 6%   peak GB 413.67 413.72
+LeanP1Size3L3W3                      M  391.27  F  344.25  M/F 1.14x  distinct 1417691709  rss GB 413.7 413.7  busy 100% 100%  [M 391.27 | F 344.25]
+geometric mean M/F at 192 workers: 1.137x over 1 models; lowest 1.14x, highest 1.14x
+BIG2 DONE 05:23:32

@@ -1,0 +1,73 @@
+tla-mc: LeanSubtree (20 variables, 0 symmetry permutations), 192 workers, generated engine; loaded in 0.009s
+tla-mc: the seen set holds 9270165504 fingerprints in memory (94301 MB of tables), then its shards spill to the metadir
+level 1: 1 states, wall 6.7 ms, workers busy 0%
+level 2: 1 states, wall 5.3 ms, workers busy 0%
+level 3: 5 states, wall 5.5 ms, workers busy 0%
+level 4: 17 states, wall 5.2 ms, workers busy 1%
+level 5: 49 states, wall 7.4 ms, workers busy 2%
+level 6: 120 states, wall 6.6 ms, workers busy 4%
+level 7: 253 states, wall 9.6 ms, workers busy 5%
+level 8: 484 states, wall 11.5 ms, workers busy 11%
+level 9: 867 states, wall 16.0 ms, workers busy 18%
+level 10: 1510 states, wall 19.5 ms, workers busy 24%
+level 11: 2622 states, wall 19.9 ms, workers busy 54%
+level 12: 4470 states, wall 38.2 ms, workers busy 57%
+level 13: 7525 states, wall 53.1 ms, workers busy 54%
+release: 17.417 ms
+level 14: 12566 states, wall 96.3 ms, workers busy 60%
+level 15: 20609 states, wall 106.6 ms, workers busy 89%
+release: 26.535 ms
+level 16: 32777 states, wall 187.7 ms, workers busy 77%
+level 17: 50419 states, wall 210.4 ms, workers busy 92%
+release: 10.967 ms
+level 18: 75233 states, wall 297.1 ms, workers busy 91%
+release: 40.790 ms
+level 19: 108963 states, wall 409.1 ms, workers busy 87%
+release: 51.832 ms
+level 20: 153073 states, wall 529.0 ms, workers busy 88%
+release: 76.849 ms
+level 21: 207594 states, wall 668.8 ms, workers busy 88%
+release: 77.819 ms
+level 22: 271566 states, wall 819.5 ms, workers busy 90%
+release: 82.355 ms
+level 23: 345096 states, wall 992.2 ms, workers busy 91%
+release: 59.159 ms
+level 24: 429392 states, wall 1177.3 ms, workers busy 96%
+release: 131.714 ms
+level 25: 522610 states, wall 1550.3 ms, workers busy 92%
+release: 143.133 ms
+level 26: 617905 states, wall 1751.3 ms, workers busy 92%
+release: 44.441 ms
+level 27: 706438 states, wall 2028.8 ms, workers busy 91%
+progress: depth 28, 10308608 generated, 4353412 distinct (0 fingerprint spills), 781247 on queue (0 on disk), 11.1s
+release: 52.466 ms
+level 28: 781247 states, wall 2022.9 ms, workers busy 92%
+release: 57.822 ms
+level 29: 834619 states, wall 2048.4 ms, workers busy 92%
+release: 11.977 ms
+level 30: 854721 states, wall 2038.3 ms, workers busy 92%
+release: 1.405 ms
+level 31: 833180 states, wall 1843.4 ms, workers busy 97%
+release: 1.902 ms
+level 32: 777762 states, wall 1659.9 ms, workers busy 70%
+release: 1.314 ms
+level 33: 703273 states, wall 1422.5 ms, workers busy 75%
+progress: depth 34, 21474214 generated, 8968496 distinct (0 fingerprint spills), 611529 on queue (0 on disk), 22.1s
+release: 0.871 ms
+level 34: 611529 states, wall 1127.8 ms, workers busy 68%
+release: 1.262 ms
+level 35: 501441 states, wall 837.9 ms, workers busy 68%
+release: 0.527 ms
+level 36: 383641 states, wall 640.1 ms, workers busy 63%
+release: 0.259 ms
+level 37: 269484 states, wall 411.7 ms, workers busy 62%
+release: 0.268 ms
+level 38: 164642 states, wall 224.7 ms, workers busy 53%
+release: 0.112 ms
+level 39: 79196 states, wall 88.4 ms, workers busy 41%
+level 40: 26314 states, wall 27.1 ms, workers busy 27%
+level 41: 5137 states, wall 11.6 ms, workers busy 8%
+level 42: 452 states, wall 6.9 ms, workers busy 2%
+level 43: 6 states, wall 5.5 ms, workers busy 0%
+Model checking completed. No error has been found.
+25062921 states generated, 10398809 distinct states found. Depth 43. Checked in 25.506s (407699 distinct/s).

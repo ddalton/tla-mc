@@ -1,0 +1,36 @@
+tla-mc: LeanSubtree (20 variables, 1 symmetry permutations), 192 workers, generated engine; loaded in 0.008s
+tla-mc: the seen set holds 9257680896 fingerprints in memory (94174 MB of tables), then its shards spill to the metadir
+level 1: 1 states, wall 6.2 ms, workers busy 0%
+level 2: 2 states, wall 5.3 ms, workers busy 0%
+level 3: 7 states, wall 4.0 ms, workers busy 1%
+level 4: 30 states, wall 6.3 ms, workers busy 1%
+level 5: 102 states, wall 5.2 ms, workers busy 3%
+level 6: 301 states, wall 7.9 ms, workers busy 3%
+level 7: 771 states, wall 9.1 ms, workers busy 7%
+level 8: 1779 states, wall 12.0 ms, workers busy 11%
+level 9: 3795 states, wall 17.9 ms, workers busy 23%
+level 10: 7673 states, wall 21.2 ms, workers busy 25%
+level 11: 15079 states, wall 21.2 ms, workers busy 34%
+level 12: 29121 states, wall 41.6 ms, workers busy 28%
+level 13: 55057 states, wall 47.5 ms, workers busy 43%
+level 14: 99760 states, wall 63.8 ms, workers busy 54%
+level 15: 169036 states, wall 111.5 ms, workers busy 48%
+level 16: 265374 states, wall 134.9 ms, workers busy 60%
+level 17: 387706 states, wall 164.7 ms, workers busy 68%
+level 18: 532549 states, wall 238.7 ms, workers busy 65%
+level 19: 694983 states, wall 289.4 ms, workers busy 69%
+level 20: 862408 states, wall 309.8 ms, workers busy 76%
+level 21: 1007709 states, wall 326.0 ms, workers busy 80%
+level 22: 1091542 states, wall 425.0 ms, workers busy 62%
+level 23: 1079226 states, wall 345.6 ms, workers busy 71%
+level 24: 966964 states, wall 307.7 ms, workers busy 66%
+level 25: 782196 states, wall 272.3 ms, workers busy 56%
+level 26: 558708 states, wall 228.7 ms, workers busy 43%
+level 27: 333786 states, wall 174.2 ms, workers busy 30%
+level 28: 155349 states, wall 109.4 ms, workers busy 21%
+level 29: 52787 states, wall 37.1 ms, workers busy 20%
+level 30: 12369 states, wall 23.1 ms, workers busy 8%
+level 31: 1810 states, wall 10.0 ms, workers busy 3%
+level 32: 120 states, wall 6.0 ms, workers busy 1%
+Model checking completed. No error has been found.
+23135784 states generated, 9168100 distinct states found. Depth 32. Checked in 3.816s (2402305 distinct/s).

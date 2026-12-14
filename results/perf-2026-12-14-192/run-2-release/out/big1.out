@@ -1,0 +1,19 @@
+LeanP1Size3L3W3 round 0: R reached level 44 (rss 411.97 GB, wall 315s), P level 44 (rss 413.64 GB, wall 304s)
+   level  16     3662839 states  done at R     2.5s  P     2.3s  R/P 1.08x   busy 98% 98%   peak GB 21.27 22.39   kernel s 8.3 6.0
+   level  18    11077904 states  done at R     7.1s  P     6.7s  R/P 1.06x   busy 99% 99%   peak GB 53.82 55.46   kernel s 14.0 8.1
+   level  20    27567376 states  done at R    17.9s  P    17.2s  R/P 1.04x   busy 100% 100%   peak GB 118.66 120.48   kernel s 27.2 18.4
+   level  22    51195045 states  done at R    38.4s  P    37.3s  R/P 1.03x   busy 100% 100%   peak GB 194.98 196.83   kernel s 140.3 131.0
+   level  24    73978323 states  done at R    68.7s  P    67.5s  R/P 1.02x   busy 100% 100%   peak GB 259.78 261.27   kernel s 177.9 168.7
+   level  26    94184699 states  done at R   108.6s  P   107.1s  R/P 1.01x   busy 100% 100%   peak GB 323.66 325.21   kernel s 245.6 235.6
+   level  28   114844369 states  done at R   158.9s  P   157.2s  R/P 1.01x   busy 100% 100%   peak GB 392.65 394.46   kernel s 331.8 319.2
+   level  30   127938729 states  done at R   216.5s  P   214.4s  R/P 1.01x   busy 100% 100%   peak GB 411.97 413.64   kernel s 418.6 403.0
+   level  32   100359274 states  done at R   264.3s  P   261.1s  R/P 1.01x   busy 100% 100%   peak GB 411.97 413.64   kernel s 481.2 465.2
+   level  34    55859751 states  done at R   291.4s  P   286.9s  R/P 1.02x   busy 100% 100%   peak GB 411.97 413.64   kernel s 518.8 494.6
+   level  36    30877188 states  done at R   305.7s  P   297.9s  R/P 1.03x   busy 99% 100%   peak GB 411.97 413.64   kernel s 532.7 506.1
+   level  38    11520605 states  done at R   311.0s  P   301.7s  R/P 1.03x   busy 99% 97%   peak GB 411.97 413.64   kernel s 540.1 512.0
+   level  40     3547247 states  done at R   313.3s  P   303.4s  R/P 1.03x   busy 96% 40%   peak GB 411.97 413.64   kernel s 542.8 514.3
+   level  42      737206 states  done at R   314.1s  P   303.6s  R/P 1.03x   busy 52% 70%   peak GB 411.97 413.64   kernel s 543.7 515.0
+   level  44       21984 states  done at R   314.2s  P   303.7s  R/P 1.03x   busy 7% 5%   peak GB 411.97 413.64   kernel s 544.3 515.2
+LeanP1Size3L3W3                      R  315.37  P  304.44  R/P 1.04x  distinct 1417691709  rss GB 412.0 413.6  busy 100% 100%  [R 315.37 | P 304.44]
+geometric mean R/P at 192 workers: 1.036x over 1 models; lowest 1.04x, highest 1.04x
+BIG1 DONE 14:52:02

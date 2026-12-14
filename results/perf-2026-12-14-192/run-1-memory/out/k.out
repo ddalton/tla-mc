@@ -1,0 +1,21 @@
+LeanRefineProbe                      M   18.36  K   11.34  M/K 1.62x  distinct    1965383  rss GB 3.6 2.7  busy 90% 88%  [M 18.31 18.36 19.36 | K 11.34 11.50 11.31]
+geometric mean M/K at 192 workers: 1.619x over 1 models; lowest 1.62x, highest 1.62x
+LeanP1Size3L3W3 round 0: K reached level 44 (rss 412.1 GB, wall 312s), M level 44 (rss 413.56 GB, wall 397s)
+   level  16     3662839 states  done at K     2.5s  M     3.1s  K/M 0.81x   busy 93% 98%   peak GB 21.63 22.3
+   level  18    11077904 states  done at K     7.1s  M     9.1s  K/M 0.78x   busy 94% 100%   peak GB 54.46 55.44
+   level  20    27567376 states  done at K    17.8s  M    23.4s  K/M 0.76x   busy 98% 100%   peak GB 119.47 120.59
+   level  22    51195045 states  done at K    40.6s  M    56.0s  K/M 0.72x   busy 100% 100%   peak GB 195.59 196.68
+   level  24    73978323 states  done at K    70.6s  M    96.3s  K/M 0.73x   busy 99% 100%   peak GB 259.92 261.21
+   level  26    94184699 states  done at K   110.5s  M   148.2s  K/M 0.75x   busy 100% 100%   peak GB 323.45 325.06
+   level  28   114844369 states  done at K   160.2s  M   211.9s  K/M 0.76x   busy 100% 100%   peak GB 392.8 394.28
+   level  30   127938729 states  done at K   217.4s  M   283.8s  K/M 0.77x   busy 99% 100%   peak GB 412.1 413.56
+   level  32   100359274 states  done at K   264.4s  M   342.0s  K/M 0.77x   busy 99% 100%   peak GB 412.1 413.56
+   level  34    55859751 states  done at K   290.6s  M   373.3s  K/M 0.78x   busy 97% 100%   peak GB 412.1 413.56
+   level  36    30877188 states  done at K   302.6s  M   387.4s  K/M 0.78x   busy 95% 100%   peak GB 412.1 413.56
+   level  38    11520605 states  done at K   307.7s  M   393.3s  K/M 0.78x   busy 68% 99%   peak GB 412.1 413.56
+   level  40     3547247 states  done at K   310.2s  M   395.6s  K/M 0.78x   busy 51% 96%   peak GB 412.1 413.56
+   level  42      737206 states  done at K   310.9s  M   396.0s  K/M 0.78x   busy 39% 72%   peak GB 412.1 413.56
+   level  44       21984 states  done at K   311.0s  M   396.1s  K/M 0.79x   busy 2% 7%   peak GB 412.1 413.56
+LeanP1Size3L3W3                      K  311.66  M  396.81  K/M 0.79x  distinct 1417691709  rss GB 412.1 413.6  busy 98% 100%  [K 311.66 | M 396.81]
+geometric mean K/M at 192 workers: 0.785x over 1 models; lowest 0.79x, highest 0.79x
+K DONE 05:43:24

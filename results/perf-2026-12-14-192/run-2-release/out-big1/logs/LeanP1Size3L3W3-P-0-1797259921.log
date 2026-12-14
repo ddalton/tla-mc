@@ -1,0 +1,98 @@
+tla-mc: LeanP1 (31 variables, 0 symmetry permutations), 192 workers, generated engine; loaded in 0.004s
+tla-mc: the seen set holds 9255124992 fingerprints in memory (94148 MB of tables), then its shards spill to the metadir
+level 1: 1 states, wall 6.4 ms, workers busy 0%
+level 2: 6 states, wall 5.9 ms, workers busy 0%
+level 3: 26 states, wall 6.6 ms, workers busy 1%
+level 4: 100 states, wall 5.8 ms, workers busy 1%
+level 5: 354 states, wall 7.9 ms, workers busy 5%
+level 6: 1153 states, wall 10.5 ms, workers busy 10%
+level 7: 3492 states, wall 19.5 ms, workers busy 28%
+level 8: 9811 states, wall 17.3 ms, workers busy 35%
+level 9: 25600 states, wall 12.4 ms, workers busy 71%
+level 10: 62000 states, wall 30.4 ms, workers busy 64%
+level 11: 139705 states, wall 54.0 ms, workers busy 77%
+level 12: 294179 states, wall 97.3 ms, workers busy 86%
+level 13: 583976 states, wall 177.4 ms, workers busy 91%
+level 14: 1106494 states, wall 312.6 ms, workers busy 95%
+level 15: 2032482 states, wall 549.3 ms, workers busy 97%
+level 16: 3662839 states, wall 956.6 ms, workers busy 98%
+level 17: 6469102 states, wall 1642.9 ms, workers busy 99%
+level 18: 11077904 states, wall 2733.8 ms, workers busy 99%
+level 19: 18057589 states, wall 4267.2 ms, workers busy 100%
+progress: depth 20, 261053028 generated, 71094189 distinct (0 fingerprint spills), 27567376 on queue (0 on disk), 11.0s
+level 20: 27567376 states, wall 6244.3 ms, workers busy 100%
+level 21: 38997721 states, wall 8467.7 ms, workers busy 100%
+progress: depth 22, 618303737 generated, 161286955 distinct (0 fingerprint spills), 51195045 on queue (0 on disk), 25.8s
+level 22: 51195045 states, wall 11494.7 ms, workers busy 100%
+progress: depth 23, 875061955 generated, 224274892 distinct (0 fingerprint spills), 62987937 on queue (0 on disk), 37.5s
+level 23: 62987937 states, wall 13002.2 ms, workers busy 100%
+progress: depth 24, 1180094337 generated, 298253215 distinct (0 fingerprint spills), 73978323 on queue (0 on disk), 52.5s
+level 24: 73978323 states, wall 15006.5 ms, workers busy 100%
+progress: depth 25, 1532630712 generated, 382585573 distinct (0 fingerprint spills), 84332358 on queue (0 on disk), 69.4s
+level 25: 84332358 states, wall 16362.1 ms, workers busy 100%
+progress: depth 26, 1933223881 generated, 476770272 distinct (0 fingerprint spills), 94184699 on queue (0 on disk), 89.2s
+level 26: 94184699 states, wall 17979.5 ms, workers busy 100%
+progress: depth 27, 2382173089 generated, 580957808 distinct (0 fingerprint spills), 104187536 on queue (0 on disk), 110.9s
+level 27: 104187536 states, wall 19479.2 ms, workers busy 100%
+progress: depth 28, 2881726174 generated, 695802177 distinct (0 fingerprint spills), 114844369 on queue (0 on disk), 135.6s
+level 28: 114844369 states, wall 21599.4 ms, workers busy 100%
+progress: depth 29, 3430609300 generated, 820163833 distinct (0 fingerprint spills), 124361656 on queue (0 on disk), 162.9s
+level 29: 124361656 states, wall 22554.4 ms, workers busy 100%
+progress: depth 30, 4011779168 generated, 948102562 distinct (0 fingerprint spills), 127938729 on queue (0 on disk), 192.1s
+level 30: 127938729 states, wall 22325.4 ms, workers busy 100%
+progress: depth 31, 4581307731 generated, 1068210458 distinct (0 fingerprint spills), 120107896 on queue (0 on disk), 220.8s
+level 31: 120107896 states, wall 19276.2 ms, workers busy 100%
+progress: depth 32, 5075057908 generated, 1168569732 distinct (0 fingerprint spills), 100359274 on queue (0 on disk), 246.1s
+level 32: 100359274 states, wall 15054.5 ms, workers busy 100%
+progress: depth 33, 5451215207 generated, 1244667184 distinct (0 fingerprint spills), 76097452 on queue (0 on disk), 265.6s
+level 33: 76097452 states, wall 10712.1 ms, workers busy 100%
+progress: depth 34, 5720177997 generated, 1300526935 distinct (0 fingerprint spills), 55859751 on queue (0 on disk), 279.1s
+level 34: 55859751 states, wall 7761.9 ms, workers busy 100%
+level 35: 41831277 states, wall 5912.5 ms, workers busy 100%
+progress: depth 36, 6058496433 generated, 1373235400 distinct (0 fingerprint spills), 30877188 on queue (0 on disk), 293.8s
+level 36: 30877188 states, wall 4132.7 ms, workers busy 100%
+level 37: 20390572 states, wall 2398.8 ms, workers busy 100%
+level 38: 11520605 states, wall 1260.7 ms, workers busy 97%
+level 39: 6161439 states, wall 700.7 ms, workers busy 98%
+level 40: 3547247 states, wall 990.5 ms, workers busy 40%
+level 41: 1899476 states, wall 181.7 ms, workers busy 96%
+level 42: 737206 states, wall 77.4 ms, workers busy 70%
+level 43: 177780 states, wall 24.7 ms, workers busy 44%
+level 44: 21984 states, wall 16.1 ms, workers busy 5%
+Model checking completed. No error has been found.
+6269062255 states generated, 1417691709 distinct states found. Depth 44. Checked in 303.811s (4666354 distinct/s).
+subproc 0
+ pages           peak       total     current       block      total#   
+  touched   :     0           0           0                                ok
+  pages     :   163.3 K      26.6 M       7.5 K  
+  abandoned :   119.9 K     398.0 M       7.5 K  
+  reclaima  :   191.0 K  
+  reclaimf  :   397.1 M  
+  reabandon :   360.1 K  
+  waits     :     0      
+  extended  :     0      
+  retire    :     0      
+  searches  :     3.0 avg
+
+ arenas          peak       total     current       block      total#   
+  reserved  :   455.3 GiB  2789.7 GiB   160.4 GiB                          
+  committed :   454.9 GiB  2789.3 GiB   160.0 GiB                          
+  reset     :     0      
+  purged    :  1244.7 GiB
+  arenas    :   157      
+  rollback  :     0      
+  mmaps     :   279.0 K  
+  commits   :     0      
+  resets    :     0      
+  purges    :   557.3 K  
+  guarded   :     0      
+  theaps    :   193           7.3 K       0      
+  heaps     :     1           1           1      
+  heap waits:     0      
+
+ process         peak       total     current       block      total#   
+  threads   :   194           7.3 K       1      
+  numa nodes:     2
+  elapsed   :   304.315 s
+  process   : user: 48021.288 s, system: 515.878 s, faults: 0, peak rss: 413.6 GiB, peak commit: 454.9 GiB
+

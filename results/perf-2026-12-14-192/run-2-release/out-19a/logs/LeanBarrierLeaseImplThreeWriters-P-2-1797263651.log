@@ -1,0 +1,45 @@
+tla-mc: LeanSubtree (20 variables, 0 symmetry permutations), 192 workers, generated engine; loaded in 0.008s
+tla-mc: the seen set holds 9269280768 fingerprints in memory (94292 MB of tables), then its shards spill to the metadir
+level 1: 1 states, wall 6.1 ms, workers busy 0%
+level 2: 2 states, wall 3.4 ms, workers busy 0%
+level 3: 5 states, wall 3.7 ms, workers busy 0%
+level 4: 16 states, wall 5.7 ms, workers busy 0%
+level 5: 47 states, wall 5.4 ms, workers busy 2%
+level 6: 122 states, wall 4.7 ms, workers busy 2%
+level 7: 286 states, wall 6.5 ms, workers busy 4%
+level 8: 615 states, wall 7.7 ms, workers busy 5%
+level 9: 1220 states, wall 9.3 ms, workers busy 9%
+level 10: 2326 states, wall 12.6 ms, workers busy 13%
+level 11: 4345 states, wall 16.8 ms, workers busy 24%
+level 12: 8027 states, wall 10.8 ms, workers busy 44%
+level 13: 14586 states, wall 15.5 ms, workers busy 39%
+level 14: 25831 states, wall 20.5 ms, workers busy 45%
+level 15: 43996 states, wall 26.9 ms, workers busy 56%
+level 16: 71949 states, wall 37.0 ms, workers busy 64%
+level 17: 112887 states, wall 47.9 ms, workers busy 73%
+level 18: 169856 states, wall 63.8 ms, workers busy 78%
+level 19: 243710 states, wall 87.1 ms, workers busy 82%
+level 20: 332070 states, wall 111.3 ms, workers busy 86%
+level 21: 429510 states, wall 138.2 ms, workers busy 90%
+level 22: 526396 states, wall 167.6 ms, workers busy 90%
+level 23: 611316 states, wall 188.4 ms, workers busy 92%
+level 24: 673223 states, wall 197.4 ms, workers busy 92%
+level 25: 699792 states, wall 201.5 ms, workers busy 91%
+level 26: 689208 states, wall 194.4 ms, workers busy 91%
+level 27: 649985 states, wall 176.0 ms, workers busy 92%
+level 28: 585762 states, wall 162.4 ms, workers busy 91%
+level 29: 496424 states, wall 126.8 ms, workers busy 90%
+level 30: 390933 states, wall 98.6 ms, workers busy 86%
+level 31: 291536 states, wall 74.5 ms, workers busy 82%
+level 32: 212659 states, wall 55.4 ms, workers busy 77%
+level 33: 148986 states, wall 41.1 ms, workers busy 69%
+level 34: 95522 states, wall 30.3 ms, workers busy 57%
+level 35: 55893 states, wall 22.8 ms, workers busy 42%
+level 36: 31654 states, wall 18.8 ms, workers busy 29%
+level 37: 18040 states, wall 23.8 ms, workers busy 12%
+level 38: 9354 states, wall 11.8 ms, workers busy 12%
+level 39: 3601 states, wall 8.7 ms, workers busy 7%
+level 40: 818 states, wall 7.1 ms, workers busy 2%
+level 41: 108 states, wall 5.9 ms, workers busy 0%
+Model checking completed. No error has been found.
+22105405 states generated, 7652617 distinct states found. Depth 41. Checked in 2.495s (3066937 distinct/s).

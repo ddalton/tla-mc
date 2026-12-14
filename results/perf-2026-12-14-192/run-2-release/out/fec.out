@@ -1,0 +1,25 @@
+model                                      A       M       P       A/P     M/P   peak GB     A     M     P   kernel s      A      M      P   best       A       M       P
+FlintExtentsCommit                      2.79    2.20    2.02     1.38x   1.09x             4.7   4.8   4.8              13.6    7.2    8.6           2.72    2.17    1.97
+geometric mean A/P: 1.382x by medians (lowest 1.38x, highest 1.38x), 1.381x by best rounds, over 1 models
+geometric mean M/P: 1.091x by medians (lowest 1.09x, highest 1.09x), 1.099x by best rounds, over 1 models
+  A round 0: wall 2.72 rss 4.83 kernel 12.6 user 430.4
+  M round 0: wall 2.23 rss 4.76 kernel 8.7 user 349.3
+  P round 0: wall 1.97 rss 4.93 kernel 10.0 user 301.0
+  P round 1: wall 1.99 rss 4.67 kernel 7.5 user 306.3
+  M round 1: wall 2.17 rss 4.76 kernel 5.2 user 344.2
+  A round 1: wall 2.79 rss 4.55 kernel 14.0 user 440.4
+  A round 2: wall 2.76 rss 4.81 kernel 13.2 user 436.9
+  M round 2: wall 2.21 rss 4.89 kernel 9.6 user 345.2
+  P round 2: wall 2.04 rss 4.8 kernel 7.0 user 312.3
+  P round 3: wall 2.02 rss 4.92 kernel 8.6 user 310.0
+  M round 3: wall 2.17 rss 4.9 kernel 4.9 user 344.6
+  A round 3: wall 2.80 rss 4.66 kernel 13.6 user 441.0
+  A round 4: wall 2.86 rss 4.64 kernel 16.1 user 446.5
+  M round 4: wall 2.20 rss 4.8 kernel 7.2 user 347.0
+  P round 4: wall 2.13 rss 4.54 kernel 11.7 user 315.2
+THP: always [madvise] never defrag: always defer defer+madvise [madvise] never
+MemFree:        773218204 kB
+Cached:          2286148 kB
+AnonHugePages:         0 kB
+6.18.65-133.195.amzn2023.aarch64
+FEC DONE 16:07:44

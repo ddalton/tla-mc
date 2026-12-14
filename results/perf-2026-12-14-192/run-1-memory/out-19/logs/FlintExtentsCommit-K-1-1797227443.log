@@ -1,0 +1,29 @@
+tla-mc: FlintExtents (30 variables, 0 symmetry permutations), 192 workers, generated engine; loaded in 0.001s
+tla-mc: the seen set holds 9265152000 fingerprints in memory (94250 MB of tables), then its shards spill to the metadir
+level 1: 1 states, wall 4.8 ms, workers busy 0%
+level 2: 7 states, wall 4.1 ms, workers busy 0%
+level 3: 21 states, wall 5.6 ms, workers busy 0%
+level 4: 79 states, wall 4.6 ms, workers busy 1%
+level 5: 404 states, wall 6.5 ms, workers busy 4%
+level 6: 1644 states, wall 11.2 ms, workers busy 12%
+level 7: 5277 states, wall 19.7 ms, workers busy 39%
+level 8: 14142 states, wall 17.6 ms, workers busy 24%
+level 9: 33919 states, wall 18.2 ms, workers busy 24%
+level 10: 76610 states, wall 20.3 ms, workers busy 34%
+level 11: 167200 states, wall 35.6 ms, workers busy 41%
+level 12: 345704 states, wall 54.3 ms, workers busy 57%
+level 13: 661880 states, wall 85.6 ms, workers busy 67%
+level 14: 1181875 states, wall 126.5 ms, workers busy 78%
+level 15: 1951361 states, wall 191.7 ms, workers busy 83%
+level 16: 2879001 states, wall 252.3 ms, workers busy 88%
+level 17: 3721630 states, wall 326.4 ms, workers busy 88%
+level 18: 4205795 states, wall 328.1 ms, workers busy 90%
+level 19: 4089398 states, wall 304.1 ms, workers busy 88%
+level 20: 3261087 states, wall 243.1 ms, workers busy 82%
+level 21: 2005268 states, wall 168.5 ms, workers busy 73%
+level 22: 895407 states, wall 87.6 ms, workers busy 52%
+level 23: 269616 states, wall 42.5 ms, workers busy 30%
+level 24: 48340 states, wall 23.0 ms, workers busy 9%
+level 25: 3716 states, wall 8.5 ms, workers busy 2%
+Model checking completed. No error has been found.
+264091654 states generated, 25819382 distinct states found. Depth 25. Checked in 2.439s (10584800 distinct/s).

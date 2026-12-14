@@ -1,0 +1,40 @@
+tla-mc: LeanRefine (23 variables, 0 symmetry permutations), 192 workers, generated engine; loaded in 0.012s
+tla-mc: the seen set holds 9270951936 fingerprints in memory (94309 MB of tables), then its shards spill to the metadir
+progress: depth 28, 4754609 generated, 1680149 distinct (0 fingerprint spills), 94698 on queue (0 on disk), 10.3s
+Model checking completed. No error has been found.
+5481719 states generated, 1965383 distinct states found. Depth 36. Checked in 11.791s (166685 distinct/s).
+subproc 0
+ pages           peak       total     current       block      total#   
+  touched   :     0           0           0                                ok
+  pages     :    20.5 K       8.0 M       7.0 K  
+  abandoned :     9.9 K     899.4 K       6.9 K  
+  reclaima  :   104.3 K  
+  reclaimf  :   778.5 K  
+  reabandon :     4.1 K  
+  waits     :     0      
+  extended  :     0      
+  retire    :     0      
+  searches  :     2.0 avg
+
+ arenas          peak       total     current       block      total#   
+  reserved  :     7.0 GiB     7.0 GiB     7.0 GiB                          
+  committed :     5.8 GiB     5.8 GiB     5.8 GiB                          
+  reset     :     0      
+  purged    :    48.3 GiB
+  arenas    :     7      
+  rollback  :     0      
+  mmaps     :    21      
+  commits   :     0      
+  resets    :     0      
+  purges    :    82.9 K  
+  guarded   :     0      
+  theaps    :   193           5.6 K       0      
+  heaps     :     1           1           1      
+  heap waits:     0      
+
+ process         peak       total     current       block      total#   
+  threads   :   193           5.6 K       1      
+  numa nodes:     2
+  elapsed   :    11.839 s
+  process   : user: 1891.656 s, system: 8.021 s, faults: 0, peak rss: 3.0 GiB, peak commit: 5.8 GiB
+

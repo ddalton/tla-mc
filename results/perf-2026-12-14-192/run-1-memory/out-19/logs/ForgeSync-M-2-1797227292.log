@@ -1,0 +1,68 @@
+tla-mc: ForgeSync (41 variables, 3 symmetry permutations), 192 workers, generated engine; loaded in 0.004s
+tla-mc: the seen set holds 9271345152 fingerprints in memory (94313 MB of tables), then its shards spill to the metadir
+level 1: 1 states, wall 5.7 ms, workers busy 0%
+level 2: 1 states, wall 3.5 ms, workers busy 0%
+level 3: 3 states, wall 4.5 ms, workers busy 0%
+level 4: 6 states, wall 5.0 ms, workers busy 0%
+level 5: 12 states, wall 4.6 ms, workers busy 0%
+level 6: 28 states, wall 4.0 ms, workers busy 1%
+level 7: 64 states, wall 5.2 ms, workers busy 1%
+level 8: 154 states, wall 5.5 ms, workers busy 2%
+level 9: 346 states, wall 6.5 ms, workers busy 3%
+level 10: 687 states, wall 6.9 ms, workers busy 6%
+level 11: 1248 states, wall 7.3 ms, workers busy 7%
+level 12: 2131 states, wall 9.8 ms, workers busy 11%
+level 13: 3501 states, wall 13.3 ms, workers busy 17%
+level 14: 5610 states, wall 9.7 ms, workers busy 50%
+level 15: 8829 states, wall 13.9 ms, workers busy 28%
+level 16: 13504 states, wall 16.4 ms, workers busy 29%
+level 17: 20085 states, wall 19.3 ms, workers busy 35%
+level 18: 29101 states, wall 22.3 ms, workers busy 44%
+level 19: 41545 states, wall 26.5 ms, workers busy 54%
+level 20: 58846 states, wall 31.8 ms, workers busy 65%
+level 21: 82963 states, wall 41.6 ms, workers busy 71%
+level 22: 115758 states, wall 53.4 ms, workers busy 77%
+level 23: 160118 states, wall 69.0 ms, workers busy 83%
+level 24: 221087 states, wall 95.0 ms, workers busy 85%
+level 25: 307376 states, wall 126.3 ms, workers busy 88%
+level 26: 432169 states, wall 172.4 ms, workers busy 92%
+level 27: 613717 states, wall 242.5 ms, workers busy 94%
+level 28: 870153 states, wall 344.3 ms, workers busy 95%
+level 29: 1217431 states, wall 470.8 ms, workers busy 96%
+level 30: 1664439 states, wall 633.8 ms, workers busy 97%
+level 31: 2206252 states, wall 827.2 ms, workers busy 97%
+level 32: 2822237 states, wall 1061.0 ms, workers busy 98%
+level 33: 3478153 states, wall 1276.6 ms, workers busy 98%
+level 34: 4136229 states, wall 1522.2 ms, workers busy 98%
+level 35: 4766833 states, wall 1753.4 ms, workers busy 99%
+level 36: 5349137 states, wall 1964.4 ms, workers busy 99%
+progress: depth 37, 145584146 generated, 34465675 distinct (0 fingerprint spills), 5835921 on queue (0 on disk), 10.9s
+level 37: 5835921 states, wall 2109.9 ms, workers busy 99%
+level 38: 6189225 states, wall 2209.8 ms, workers busy 99%
+level 39: 6377542 states, wall 2256.2 ms, workers busy 99%
+level 40: 6404323 states, wall 2208.1 ms, workers busy 99%
+level 41: 6263121 states, wall 2130.0 ms, workers busy 99%
+progress: depth 42, 296363790 generated, 65648429 distinct (0 fingerprint spills), 5948543 on queue (0 on disk), 21.9s
+level 42: 5948543 states, wall 1998.2 ms, workers busy 99%
+level 43: 5444535 states, wall 1798.0 ms, workers busy 99%
+level 44: 4756185 states, wall 1546.1 ms, workers busy 99%
+level 45: 3933466 states, wall 1265.5 ms, workers busy 99%
+level 46: 3060502 states, wall 977.0 ms, workers busy 98%
+level 47: 2242456 states, wall 707.8 ms, workers busy 97%
+level 48: 1553368 states, wall 489.9 ms, workers busy 96%
+level 49: 1022110 states, wall 328.3 ms, workers busy 94%
+level 50: 641007 states, wall 210.6 ms, workers busy 91%
+level 51: 384639 states, wall 132.4 ms, workers busy 88%
+level 52: 220825 states, wall 77.7 ms, workers busy 87%
+level 53: 121174 states, wall 47.0 ms, workers busy 81%
+level 54: 63535 states, wall 30.5 ms, workers busy 66%
+level 55: 31488 states, wall 23.0 ms, workers busy 45%
+level 56: 14350 states, wall 15.4 ms, workers busy 32%
+level 57: 5868 states, wall 22.2 ms, workers busy 10%
+level 58: 2105 states, wall 9.5 ms, workers busy 10%
+level 59: 666 states, wall 6.8 ms, workers busy 5%
+level 60: 184 states, wall 6.4 ms, workers busy 2%
+level 61: 38 states, wall 4.0 ms, workers busy 1%
+level 62: 4 states, wall 5.1 ms, workers busy 0%
+Model checking completed. No error has been found.
+423419639 states generated, 89146934 distinct states found. Depth 62. Checked in 31.674s (2814524 distinct/s).

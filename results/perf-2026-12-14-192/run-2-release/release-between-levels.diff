@@ -1,0 +1,70 @@
+diff --git a/src/check.rs b/src/check.rs
+index 25a4903..ca5154f 100644
+--- a/src/check.rs
++++ b/src/check.rs
+@@ -600,6 +600,7 @@ impl<'p> Checker<'p> {
+         let stop: &AtomicBool = self.net.as_ref().map_or(&own_stop, |n| &n.abort);
+         let gen_total = AtomicU64::new(generated);
+         let mut last_report = Instant::now();
++        let mut last_release = Instant::now();
+         let ckpt_every = Duration::from_secs(self.disk.checkpoint_secs);
+         let mut last_ckpt = Instant::now();
+         let mut next_live_check = 1000usize;
+@@ -977,6 +978,7 @@ impl<'p> Checker<'p> {
+                 // every node reports the level; node 0 decides whether
+                 // there is another, and which failure, if any, stops it
+                 std::mem::replace(&mut frontier, writer.finish()).discard();
++                store::release_memory(&mut last_release);
+                 let s = crate::cluster::Summary {
+                     queued: frontier.len(),
+                     on_disk: frontier.blocks.iter().map(|b| b.count).sum(),
+@@ -1029,6 +1031,7 @@ impl<'p> Checker<'p> {
+                 }
+             }
+             std::mem::replace(&mut frontier, writer.finish()).discard();
++            store::release_memory(&mut last_release);
+             if !frontier.is_empty() {
+                 depth += 1;
+             }
+diff --git a/src/store.rs b/src/store.rs
+index 1db070b..835d9d4 100644
+--- a/src/store.rs
++++ b/src/store.rs
+@@ -60,6 +60,37 @@ pub fn raise_fd_limit() {
+ #[cfg(not(unix))]
+ pub fn raise_fd_limit() {}
+ 
++/// Between two levels, from the thread that runs the search: the allocator
++/// gives back to the system what the level freed, the frontier just expanded
++/// and what its workers left. At most once in `RELEASE_EVERY`, so that a
++/// model of many short levels pays next to nothing for it.
++///
++/// The allocator gives a freed page back only some milliseconds after the
++/// free (mimalloc's purge delay), on whichever thread next asks it for
++/// memory. The workers are started anew for every level, and what a level
++/// frees is mostly freed at its end, so a run kept resident far more than it
++/// held, and at some wide levels the workers of the next level spent seconds
++/// in the kernel returning the last one's pages (2026-12-14, 192 workers:
++/// LeanRefineProbe at 4.4 GB resident, 1.9 GB with every free given back at
++/// once, which makes the run 1.4x as long; 15-20 s lost at two or three
++/// levels of a 1.4-billion-state LeanP1 world). Here nothing else is
++/// running, and it is done once. From every worker as it ended a level, the
++/// same call cost up to a third of a short model's time: forced, it purges
++/// for the whole process, and 192 threads did that at once.
++pub fn release_memory(last: &mut std::time::Instant) {
++    const RELEASE_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
++    if last.elapsed() < RELEASE_EVERY {
++        return;
++    }
++    unsafe extern "C" {
++        // mimalloc, the global allocator (lib.rs)
++        fn mi_collect(force: bool);
++    }
++    // SAFETY: mimalloc's own call; it frees nothing the program still holds
++    unsafe { mi_collect(true) }
++    *last = std::time::Instant::now();
++}
++
+ // ---- the fingerprint set ------------------------------------------------
+ 
+ const SHARDS: usize = 1024;

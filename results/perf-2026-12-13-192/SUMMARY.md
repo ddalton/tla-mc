@@ -84,21 +84,23 @@ workers: 321 constants and about 32 KB of values a copy on main, 682 and about
 is about 0.22 GB left behind on main and 0.45 GB with the four: a third of the
 0.72 GB measured. The rest is not accounted for.
 
-The branch's fifth commit frees a thread's copy when the thread ends. Its
-effect on the peak is not measured: on the M1 at 64 workers the three builds
-peak alike (main 2,535 MB, the four 2,533, the four and the fifth 2,572), so
-the M1 does not show the growth at all.
+A fifth commit freed a thread's copy when the thread ends. At 192 workers it
+raised the peak (4.2 → 4.4 GB) and held up the widest levels of a
+1.4-billion-state model, and it was dropped:
+[`../perf-2026-12-14-192/`](../perf-2026-12-14-192/SUMMARY.md). On the M1 at 64
+workers the three builds peak alike (main 2,535 MB, the four 2,533, the four
+and the fifth 2,572), so the M1 does not show the growth at all.
 
 Of the generated checker's 682 reads of a constant, 442 borrow it from the
 pool; the other 240 are clones written into a successor (`EXCEPT` updates),
 which a state has to own. Those are what the copies are for: a clone of the
 shared pool's value writes a count every worker shares.
 
-## Not measured
+## Measured since
 
-- The fifth commit at 192 workers, which is where LeanRefineProbe's memory grew.
-- The four on main as it is now (0.4.3's tables and the lock-free seen set
-  after its rebase onto them).
+The fifth commit at 192 workers, and the four on main as it is now (0.4.3's
+tables and the lock-free seen set after its rebase onto them), against main
+and against 0.4.2: [`../perf-2026-12-14-192/`](../perf-2026-12-14-192/SUMMARY.md).
 
 ## The files
 

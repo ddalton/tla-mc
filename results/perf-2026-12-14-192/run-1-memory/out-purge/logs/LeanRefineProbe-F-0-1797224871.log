@@ -1,0 +1,41 @@
+tla-mc: LeanRefine (23 variables, 0 symmetry permutations), 192 workers, generated engine; loaded in 0.014s
+tla-mc: the seen set holds 9267314688 fingerprints in memory (94272 MB of tables), then its shards spill to the metadir
+level 1: 1 states, wall 6.6 ms, workers busy 0%
+level 2: 1 states, wall 5.2 ms, workers busy 0%
+level 3: 6 states, wall 5.6 ms, workers busy 2%
+level 4: 21 states, wall 7.5 ms, workers busy 5%
+level 5: 63 states, wall 11.3 ms, workers busy 11%
+level 6: 159 states, wall 14.7 ms, workers busy 19%
+level 7: 345 states, wall 22.5 ms, workers busy 25%
+level 8: 689 states, wall 21.2 ms, workers busy 46%
+level 9: 1270 states, wall 33.6 ms, workers busy 48%
+level 10: 2214 states, wall 42.5 ms, workers busy 62%
+level 11: 3800 states, wall 57.0 ms, workers busy 75%
+level 12: 6463 states, wall 86.3 ms, workers busy 81%
+level 13: 10869 states, wall 125.4 ms, workers busy 89%
+level 14: 17571 states, wall 186.9 ms, workers busy 92%
+level 15: 27159 states, wall 477.2 ms, workers busy 88%
+level 16: 40071 states, wall 898.9 ms, workers busy 92%
+level 17: 55379 states, wall 827.7 ms, workers busy 95%
+level 18: 71928 states, wall 849.3 ms, workers busy 95%
+level 19: 89270 states, wall 883.7 ms, workers busy 93%
+level 20: 107781 states, wall 1042.6 ms, workers busy 91%
+level 21: 130250 states, wall 1179.4 ms, workers busy 93%
+level 22: 158521 states, wall 1286.5 ms, workers busy 91%
+level 23: 186780 states, wall 1397.3 ms, workers busy 93%
+level 24: 202008 states, wall 1429.2 ms, workers busy 90%
+progress: depth 25, 3650353 generated, 1304913 distinct (0 fingerprint spills), 192294 on queue (0 on disk), 11.1s
+level 25: 192294 states, wall 1135.6 ms, workers busy 94%
+level 26: 159438 states, wall 869.5 ms, workers busy 91%
+level 27: 121100 states, wall 687.0 ms, workers busy 88%
+level 28: 94698 states, wall 470.2 ms, workers busy 92%
+level 29: 83022 states, wall 416.9 ms, workers busy 93%
+level 30: 75230 states, wall 344.6 ms, workers busy 93%
+level 31: 60398 states, wall 273.7 ms, workers busy 92%
+level 32: 38960 states, wall 211.9 ms, workers busy 72%
+level 33: 19184 states, wall 43.2 ms, workers busy 74%
+level 34: 6812 states, wall 15.4 ms, workers busy 53%
+level 35: 1500 states, wall 19.2 ms, workers busy 7%
+level 36: 128 states, wall 6.3 ms, workers busy 2%
+Model checking completed. No error has been found.
+5481719 states generated, 1965383 distinct states found. Depth 36. Checked in 15.787s (124497 distinct/s).

@@ -1,0 +1,26 @@
+# (dir, module, cfg, kind): flint's gate at cad362d9. strict = runs to the end, no error; mutation = stops at
+# its planted bug; capped = no checker has finished it (stopped by TLAMC_STOP_AFTER_SECS). Largest first.
+SPECS = [
+    ("formal", "ForgeSync", "ForgeSync", "strict"),
+    ("lean/formal", "LeanCore", "LeanCoreHoldsSmall", "strict"),
+    ("formal", "ForgeSync", "ForgeSyncCode", "strict"),
+    ("formal", "FlintExtents", "FlintExtentsCommit", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanRemovalCrashHolds", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanImmutableHolds", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanBarrierLeaseOrphanConverges", "strict"),
+    ("lean/formal", "LeanRefine", "LeanRefineProbe", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanBarrierLeaseCollectorOff", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanImmutableHitlOverAny", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanBarrierLeaseInboxSnapshot", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanBarrierLeaseImplHolds", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanBarrierLeaseImplThreeWriters", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanBarrierLeaseHolds", "strict"),
+    ("formal", "FlintTierSession", "FlintTierSession", "strict"),
+    ("formal", "FlintReplication", "FlintReplicationBounceRaceFixed", "strict"),
+    ("formal", "FlintReplication", "FlintReplicationBounce", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanImmutableSyncQueueShippedInvs", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanBarrierLeaseSameBytesVerified", "strict"),
+    ("lean/formal", "LeanSubtree", "LeanImmutablePendingAdoptionDropped", "mutation"),
+    ("lean/formal", "LeanSubtree", "LeanImmutableRenameHolds", "capped"),
+    ("lean/formal", "LeanP1", "LeanP1Size3L3W3", "big"),
+]

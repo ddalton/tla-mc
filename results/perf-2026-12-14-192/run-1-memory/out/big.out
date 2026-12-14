@@ -1,0 +1,19 @@
+LeanP1Size3L3W3 round 0: F reached level 44 (rss 413.54 GB, wall 362s), A level 44 (rss 414.04 GB, wall 407s)
+   level  16     3662839 states  done at F     2.3s  A     3.2s  F/A 0.72x   busy 98% 99%   peak GB 22.32 22.41
+   level  18    11077904 states  done at F     6.7s  A     9.4s  F/A 0.72x   busy 99% 100%   peak GB 55.52 55.54
+   level  20    27567376 states  done at F    17.2s  A    24.3s  F/A 0.71x   busy 100% 100%   peak GB 120.55 120.74
+   level  22    51195045 states  done at F    40.3s  A    57.3s  F/A 0.70x   busy 100% 100%   peak GB 196.76 196.61
+   level  24    73978323 states  done at F    70.3s  A    98.9s  F/A 0.71x   busy 100% 100%   peak GB 261.04 261.03
+   level  26    94184699 states  done at F   124.1s  A   153.1s  F/A 0.81x   busy 100% 100%   peak GB 324.99 324.99
+   level  28   114844369 states  done at F   192.2s  A   219.5s  F/A 0.88x   busy 100% 100%   peak GB 394.22 394.85
+   level  30   127938729 states  done at F   268.1s  A   292.4s  F/A 0.92x   busy 100% 100%   peak GB 413.54 414.04
+   level  32   100359274 states  done at F   318.8s  A   352.6s  F/A 0.90x   busy 100% 100%   peak GB 413.54 414.04
+   level  34    55859751 states  done at F   344.3s  A   384.4s  F/A 0.90x   busy 100% 100%   peak GB 413.54 414.04
+   level  36    30877188 states  done at F   355.2s  A   398.7s  F/A 0.89x   busy 100% 100%   peak GB 413.54 414.04
+   level  38    11520605 states  done at F   358.9s  A   403.8s  F/A 0.89x   busy 95% 99%   peak GB 413.54 414.04
+   level  40     3547247 states  done at F   360.2s  A   405.4s  F/A 0.89x   busy 91% 98%   peak GB 413.54 414.04
+   level  42      737206 states  done at F   360.6s  A   405.8s  F/A 0.89x   busy 67% 86%   peak GB 413.54 414.04
+   level  44       21984 states  done at F   360.6s  A   405.8s  F/A 0.89x   busy 8% 8%   peak GB 413.54 414.04
+LeanP1Size3L3W3                      F  362.41  A  406.59  F/A 0.89x  distinct 1417691709  rss GB 413.5 414.0  busy 100% 100%  [F 362.41 | A 406.59]
+geometric mean F/A at 192 workers: 0.891x over 1 models; lowest 0.89x, highest 0.89x
+BIG DONE 04:58:58

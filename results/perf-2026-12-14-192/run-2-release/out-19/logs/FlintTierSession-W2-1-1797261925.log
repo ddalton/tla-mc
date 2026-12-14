@@ -1,0 +1,38 @@
+tla-mc: FlintTierSession (15 variables, 0 symmetry permutations), 192 workers, generated engine; loaded in 0.001s
+tla-mc: the seen set holds 9263579136 fingerprints in memory (94234 MB of tables), then its shards spill to the metadir
+level 1: 1 states, wall 5.5 ms, workers busy 0%
+level 2: 2 states, wall 3.2 ms, workers busy 0%
+level 3: 10 states, wall 4.1 ms, workers busy 1%
+level 4: 46 states, wall 5.4 ms, workers busy 0%
+level 5: 194 states, wall 5.2 ms, workers busy 2%
+level 6: 742 states, wall 7.4 ms, workers busy 7%
+level 7: 2510 states, wall 13.6 ms, workers busy 20%
+level 8: 7652 states, wall 9.0 ms, workers busy 57%
+level 9: 21158 states, wall 14.0 ms, workers busy 34%
+level 10: 52814 states, wall 13.6 ms, workers busy 37%
+level 11: 116546 states, wall 16.1 ms, workers busy 42%
+level 12: 225008 states, wall 21.3 ms, workers busy 50%
+level 13: 377822 states, wall 30.5 ms, workers busy 52%
+level 14: 558528 states, wall 34.7 ms, workers busy 67%
+level 15: 734792 states, wall 39.3 ms, workers busy 70%
+release: 21.600 ms
+level 16: 882408 states, wall 64.8 ms, workers busy 52%
+level 17: 986020 states, wall 39.2 ms, workers busy 87%
+level 18: 1047004 states, wall 46.7 ms, workers busy 74%
+level 19: 1053844 states, wall 49.3 ms, workers busy 76%
+release: 39.175 ms
+level 20: 1001604 states, wall 79.2 ms, workers busy 38%
+level 21: 888626 states, wall 31.0 ms, workers busy 84%
+level 22: 752010 states, wall 32.9 ms, workers busy 64%
+level 23: 601050 states, wall 28.4 ms, workers busy 57%
+level 24: 470924 states, wall 24.4 ms, workers busy 52%
+release: 39.444 ms
+level 25: 345534 states, wall 59.7 ms, workers busy 15%
+level 26: 246306 states, wall 10.4 ms, workers busy 60%
+level 27: 159550 states, wall 17.8 ms, workers busy 22%
+level 28: 96324 states, wall 19.7 ms, workers busy 12%
+level 29: 47000 states, wall 9.4 ms, workers busy 11%
+level 30: 17950 states, wall 7.0 ms, workers busy 5%
+level 31: 4124 states, wall 4.8 ms, workers busy 2%
+Model checking completed. No error has been found.
+41286785 states generated, 10698103 distinct states found. Depth 31. Checked in 0.783s (13668790 distinct/s).
