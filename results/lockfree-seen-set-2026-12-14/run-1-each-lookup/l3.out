@@ -1,0 +1,26 @@
+== main (A) against the lock-free set with the release (L3)
+ForgeSync                            A   33.35  L3   31.75  A/L3 1.05x  distinct   89146934  rss GB 9.7 9.6  busy 97% 97%  [A 33.35 33.80 32.81 | L3 31.79 31.75 31.75]
+LeanCoreHoldsSmall                   A    8.31  L3    8.15  A/L3 1.02x  distinct   49042820  rss GB 13.7 13.6  busy 95% 95%  [A 8.26 8.31 8.47 | L3 8.07 8.15 8.17]
+ForgeSyncCode                        A   11.43  L3   11.19  A/L3 1.02x  distinct   30277694  rss GB 5.0 5.2  busy 93% 93%  [A 11.47 11.43 11.43 | L3 11.18 11.20 11.19]
+FlintExtentsCommit                   A    2.76  L3    2.16  A/L3 1.28x  distinct   25819382  rss GB 4.7 4.8  busy 91% 88%  [A 2.76 2.76 2.73 | L3 2.16 2.16 2.16]
+LeanRemovalCrashHolds                A    5.60  L3    5.54  A/L3 1.01x  distinct   20384119  rss GB 15.6 15.6  busy 94% 93%  [A 5.66 5.60 5.59 | L3 5.54 5.51 5.56]
+LeanImmutableHolds                   A    5.77  L3    5.71  A/L3 1.01x  distinct   17580288  rss GB 11.5 11.6  busy 92% 91%  [A 5.77 5.71 5.80 | L3 5.65 5.78 5.71]
+LeanBarrierLeaseOrphanConverges      A   25.10  L3   24.58  A/L3 1.02x  distinct   10398809  rss GB 7.2 6.8  busy 86% 92%  [A 24.39 25.10 25.39 | L3 24.17 24.58 25.18]
+LeanRefineProbe                      A   19.63  L3   16.73  A/L3 1.17x  distinct    1965383  rss GB 3.3 3.6  busy 90% 91%  [A 18.93 19.63 19.98 | L3 17.53 16.71 16.73]
+LeanBarrierLeaseCollectorOff         A    4.17  L3    4.20  A/L3 0.99x  distinct   13044150  rss GB 9.2 9.2  busy 88% 88%  [A 4.16 4.17 4.17 | L3 4.22 4.19 4.20]
+LeanImmutableHitlOverAny             A    4.24  L3    4.10  A/L3 1.03x  distinct   10930849  rss GB 9.3 9.2  busy 88% 89%  [A 4.17 4.24 4.28 | L3 4.10 4.06 4.10]
+LeanBarrierLeaseInboxSnapshot        A    3.48  L3    3.45  A/L3 1.01x  distinct   10232060  rss GB 8.6 9.1  busy 86% 87%  [A 3.48 3.49 3.46 | L3 3.44 3.45 3.47]
+LeanBarrierLeaseImplHolds            A    3.13  L3    3.10  A/L3 1.01x  distinct    9168100  rss GB 8.5 8.5  busy 86% 87%  [A 3.13 3.14 3.13 | L3 3.13 3.10 3.10]
+LeanBarrierLeaseImplThreeWriters     A    3.14  L3    3.04  A/L3 1.03x  distinct    7652617  rss GB 7.1 7.3  busy 84% 83%  [A 3.16 3.14 3.11 | L3 3.04 3.06 3.03]
+LeanBarrierLeaseHolds                A    2.33  L3    2.31  A/L3 1.01x  distinct    6713334  rss GB 7.1 7.1  busy 83% 82%  [A 2.30 2.33 2.33 | L3 2.31 2.32 2.30]
+FlintTierSession                     A    1.01  L3    0.85  A/L3 1.19x  distinct   10698103  rss GB 3.0 3.0  busy 68% 60%  [A 1.01 1.02 1.01 | L3 0.84 0.85 0.85]
+FlintReplicationBounceRaceFixed      A    1.07  L3    0.95  A/L3 1.12x  distinct    7767872  rss GB 2.6 2.7  busy 59% 51%  [A 1.07 1.08 1.06 | L3 0.95 0.95 0.93]
+FlintReplicationBounce               A    4.00  L3    4.09  A/L3 0.98x  distinct    1822000  rss GB 1.7 1.7  busy 66% 66%  [A 4.00 4.19 4.00 | L3 4.04 4.09 4.56]
+LeanImmutableSyncQueueShippedInvs    A    1.35  L3    1.36  A/L3 1.00x  distinct    2522269  rss GB 3.4 3.5  busy 56% 56%  [A 1.35 1.36 1.34 | L3 1.36 1.36 1.34]
+LeanBarrierLeaseSameBytesVerified    A    1.11  L3    1.09  A/L3 1.02x  distinct    2400030  rss GB 4.2 4.2  busy 62% 62%  [A 1.09 1.11 1.11 | L3 1.10 1.09 1.09]
+geometric mean A/L3 at 192 workers: 1.049x over 19 models; lowest 0.98x, highest 1.28x
+== the lock-free set without the release (L) against with it (L3), the two models whose memory rose
+ForgeSyncCode                        L   11.22  L3   11.28  L/L3 0.99x  distinct   30277694  rss GB 5.3 5.0  busy 93% 93%  [L 11.18 11.22 11.24 | L3 11.31 11.28 11.16]
+FlintExtentsCommit                   L    2.15  L3    2.17  L/L3 0.99x  distinct   25819382  rss GB 5.1 4.9  busy 88% 88%  [L 2.13 2.15 2.17 | L3 2.17 2.17 2.16]
+geometric mean L/L3 at 192 workers: 0.993x over 2 models; lowest 0.99x, highest 0.99x
+L3 DONE 01:18:17

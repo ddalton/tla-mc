@@ -1,0 +1,9 @@
+== ten rounds: an operation for each lookup (L3) against the held access (L)
+FlintExtentsCommit                   L3    2.17  L    2.17  L3/L 1.00x  distinct   25819382  rss GB 4.9 4.9  busy 88% 88%  [L3 2.19 2.18 2.19 2.17 2.16 2.18 2.16 2.17 2.20 2.17 | L 2.16 2.17 2.19 2.19 2.17 2.19 2.20 2.16 2.15 2.18]
+FlintTierSession                     L3    0.85  L    0.78  L3/L 1.09x  distinct   10698103  rss GB 3.0 3.0  busy 59% 56%  [L3 0.85 0.85 0.85 0.85 0.85 0.85 0.85 0.83 0.84 0.84 | L 0.79 0.78 0.78 0.77 0.78 0.77 0.78 0.80 0.77 0.79]
+FlintReplicationBounceRaceFixed      L3    0.93  L    0.93  L3/L 1.00x  distinct    7767872  rss GB 2.7 2.6  busy 52% 52%  [L3 0.94 0.94 0.93 0.93 0.95 0.93 0.92 0.93 0.93 0.94 | L 0.94 0.94 0.93 0.93 0.94 0.93 0.93 0.94 0.94 0.93]
+geometric mean L3/L at 192 workers: 1.028x over 3 models; lowest 1.00x, highest 1.09x
+LeanCoreHoldsSmall                   L3    8.02  L    8.09  L3/L 0.99x  distinct   49042820  rss GB 13.6 13.6  busy 95% 95%  [L3 8.02 8.27 7.99 | L 8.16 8.09 8.06]
+ForgeSyncCode                        L3   11.23  L   11.19  L3/L 1.00x  distinct   30277694  rss GB 5.0 5.3  busy 93% 93%  [L3 11.23 11.25 11.19 | L 11.18 11.20 11.19]
+geometric mean L3/L at 192 workers: 0.998x over 2 models; lowest 0.99x, highest 1.00x
+PREV DONE 03:05:42

@@ -1,0 +1,23 @@
+== the model that stops at its bug
+LeanImmutablePendingAdoptionDropped  A   20.17s  11.48M gen/s   L   16.63s  13.05M gen/s   A/L 1.14x (by rate)  distinct [64626406, 72796593, 73158053] [64158743, 66444657, 74179512]  rss GB 77.7 77.6
+LeanImmutablePendingAdoptionDropped  A   22.02s  11.15M gen/s   PL   14.61s  15.33M gen/s   A/PL 1.37x (by rate)  distinct [67138813, 75082757, 75668854] [66280797, 68656221, 75241468]  rss GB 77.8 77.8
+== the model no checker has finished, a minute each
+LeanImmutableRenameHolds round 0: A reached level 19 (rss 194.09 GB, wall 69s), L level 19 (rss 193.78 GB, wall 67s)
+   level  12     1582904 states  done at A     1.6s  L     1.5s  A/L 1.02x   busy 97% 97%   peak GB 12.65 12.62
+   level  13     3106833 states  done at A     3.1s  L     3.0s  A/L 1.02x   busy 98% 98%   peak GB 20.18 20.23
+   level  14     5746629 states  done at A     5.7s  L     5.6s  A/L 1.02x   busy 99% 99%   peak GB 32.27 32.12
+   level  15    10035398 states  done at A    10.3s  L    10.1s  A/L 1.02x   busy 100% 100%   peak GB 51.07 50.92
+   level  16    16484758 states  done at A    17.6s  L    17.3s  A/L 1.02x   busy 100% 100%   peak GB 77.87 77.68
+   level  17    25444273 states  done at A    28.5s  L    27.9s  A/L 1.02x   busy 100% 100%   peak GB 114.2 113.95
+   level  18    37130170 states  done at A    44.1s  L    43.0s  A/L 1.03x   busy 100% 100%   peak GB 158.74 158.57
+   level  19    51632865 states  done at A    66.0s  L    64.1s  A/L 1.03x   busy 100% 100%   peak GB 194.14 193.85
+LeanImmutableRenameHolds round 0: A reached level 19 (rss 193.93 GB, wall 68s), PL level 20 (rss 204.81 GB, wall 81s)
+   level  12     1582904 states  done at A     1.6s  PL     1.3s  A/PL 1.21x   busy 97% 96%   peak GB 12.66 12.62
+   level  13     3106833 states  done at A     3.1s  PL     2.5s  A/PL 1.22x   busy 98% 98%   peak GB 20.22 20.24
+   level  14     5746629 states  done at A     5.7s  PL     4.7s  A/PL 1.22x   busy 99% 99%   peak GB 32.29 32.39
+   level  15    10035398 states  done at A    10.4s  PL     8.5s  A/PL 1.23x   busy 99% 99%   peak GB 51.05 51.03
+   level  16    16484758 states  done at A    17.7s  PL    14.4s  A/PL 1.23x   busy 100% 100%   peak GB 77.74 77.81
+   level  17    25444273 states  done at A    28.4s  PL    23.1s  A/PL 1.23x   busy 100% 100%   peak GB 114.04 114.18
+   level  18    37130170 states  done at A    44.0s  PL    35.8s  A/PL 1.23x   busy 100% 100%   peak GB 158.74 158.69
+   level  19    51632865 states  done at A    65.8s  PL    54.0s  A/PL 1.22x   busy 100% 100%   peak GB 193.93 194.2
+BIG DONE 03:00:18

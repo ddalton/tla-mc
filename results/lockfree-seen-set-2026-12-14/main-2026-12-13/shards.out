@@ -1,0 +1,13 @@
+== branch: 1024 shards (B) against 16384 (C)
+FlintExtentsCommit                   B    2.58  C    2.35  B/C 1.10x  distinct   25819382  rss GB 4.6 4.4  busy 91% 89%  [B 2.65 2.55 2.55 2.64 2.58 | C 2.35 2.33 2.35 2.38 2.28]
+FlintReplicationBounceRaceFixed      B    1.13  C    1.11  B/C 1.02x  distinct    7767872  rss GB 2.6 2.6  busy 63% 60%  [B 1.14 1.13 1.12 1.16 1.12 | C 1.11 1.08 1.11 1.07 1.12]
+geometric mean B/C at 192 workers: 1.058x over 2 models; lowest 1.02x, highest 1.10x
+== main: 1024 shards (A) against 16384 (D)
+FlintExtentsCommit                   A    2.78  D    2.56  A/D 1.08x  distinct   25819382  rss GB 4.7 4.4  busy 92% 91%  [A 2.73 2.83 2.76 2.78 2.78 | D 2.56 2.55 2.51 2.64 2.62]
+FlintReplicationBounceRaceFixed      A    1.07  D    1.04  A/D 1.02x  distinct    7767872  rss GB 2.7 2.7  busy 60% 57%  [A 1.02 1.04 1.07 1.07 1.07 | D 1.06 1.07 1.04 1.04 1.04]
+geometric mean A/D at 192 workers: 1.053x over 2 models; lowest 1.02x, highest 1.08x
+== 16384 shards: main (D) against branch (C)
+FlintExtentsCommit                   D    2.56  C    2.35  D/C 1.09x  distinct   25819382  rss GB 4.4 4.4  busy 91% 90%  [D 2.51 2.56 2.59 2.53 2.63 | C 2.36 2.34 2.30 2.35 2.41]
+FlintReplicationBounceRaceFixed      D    1.06  C    1.10  D/C 0.97x  distinct    7767872  rss GB 2.7 2.6  busy 57% 60%  [D 1.02 1.06 1.07 1.08 1.05 | C 1.10 1.15 1.12 1.07 1.08]
+geometric mean D/C at 192 workers: 1.025x over 2 models; lowest 0.97x, highest 1.09x
+SHARDS DONE 23:06:40

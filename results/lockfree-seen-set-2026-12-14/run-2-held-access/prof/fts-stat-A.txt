@@ -1,0 +1,18 @@
+# started on Mon Dec 14 03:00:18 2026
+
+
+ Performance counter stats for '/data/ab/A/fbin/FlintTierSession -workers 192 -checkpoint 0 -metadir /data/md -config FlintTierSession.cfg FlintTierSession.tla':
+
+         125306.33 msec task-clock                       #   97.443 CPUs utilized          
+      286710515771      cycles                           #    2.288 GHz                    
+      451955656416      instructions                     #    1.58  insn per cycle         
+        2034355159      cache-misses                                                       
+            213783      context-switches                 #    1.706 K/sec                  
+             62119      page-faults                      #  495.737 /sec                   
+
+       1.285946133 seconds time elapsed
+
+     106.107101000 seconds user
+      18.548395000 seconds sys
+
+

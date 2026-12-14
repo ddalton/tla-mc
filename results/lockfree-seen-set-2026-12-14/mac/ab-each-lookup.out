@@ -1,0 +1,39 @@
+== flint, compiled, 4 workers
+FlintTierSession                     w4 A    11.69  L    11.19  A/L 1.04x  distinct 10698103  rss MB 994 1060  [11.0 11.2 11.7]
+FlintReplicationBounceRaceFixed      w4 A    15.22  L    15.13  A/L 1.01x  distinct 7767872  rss MB 657 676  [15.0 15.1 15.3]
+LeanImmutableSyncQueueShippedInvs    w4 A    25.01  L    25.29  A/L 0.99x  distinct 2522269  rss MB 739 747  [24.8 26.3 25.3]
+LeanBarrierLeaseSameBytesVerified    w4 A    24.47  L    24.40  A/L 1.00x  distinct 2400030  rss MB 867 860  [24.4 24.6 24.4]
+geometric mean A/L at 4 workers: 1.010x over 4 models
+== Examples, compiled, 1 and 4 workers
+SlushSmall           w1 A   0.998  L   1.007  A/L 0.99x  rss MB A 50 L 44   [1.36 1.01 0.98]
+SlushSmall           w4 A   0.357  L   0.351  A/L 1.02x  rss MB A 66 L 66   [0.35 0.35 0.35]
+EWD998PCal           w1 A  11.892  L  12.116  A/L 0.98x  rss MB A 42 L 41   [12.51 12.12 11.86]
+EWD998PCal           w4 A   4.217  L   4.217  A/L 1.00x  rss MB A 55 L 57   [4.08 4.22 4.25]
+MCbtree              w1 A   1.536  L   1.500  A/L 1.02x  rss MB A 93 L 89   [1.89 1.50 1.48]
+MCbtree              w4 A   0.519  L   0.513  A/L 1.01x  rss MB A 135 L 137   [0.51 0.51 0.52]
+CoffeeCan1000Beans   w1 A   3.188  L   3.217  A/L 0.99x  rss MB A 269 L 264   [3.46 3.19 3.22]
+CoffeeCan1000Beans   w4 A   2.476  L   2.475  A/L 1.00x  rss MB A 274 L 279   [2.48 2.47 2.47]
+MCBakery             w1 A   2.775  L   2.752  A/L 1.01x  rss MB A 241 L 241   [3.06 2.75 2.75]
+MCBakery             w4 A   2.265  L   2.250  A/L 1.01x  rss MB A 241 L 241   [2.25 2.25 2.30]
+MCLamportMutex       w1 A   3.724  L   3.723  A/L 1.00x  rss MB A 67 L 65   [4.03 3.72 3.67]
+MCLamportMutex       w4 A   1.257  L   1.227  A/L 1.02x  rss MB A 96 L 98   [1.21 1.23 1.28]
+PaxosCommit          w1 A  28.391  L  28.272  A/L 1.00x  rss MB A 310 L 307   [28.79 28.27 28.11]
+PaxosCommit          w4 A  10.283  L   9.898  A/L 1.04x  rss MB A 401 L 395   [9.65 9.90 10.63]
+geometric mean A/L at 1 workers: 1.000x over 7 models
+geometric mean A/L at 4 workers: 1.014x over 7 models
+== flint, compiled, 1 worker
+FlintTierSession                     w1 A    35.23  L    34.10  A/L 1.03x  distinct 10698103  rss MB 862 876  [34.1]
+FlintReplicationBounceRaceFixed      w1 A    45.40  L    45.39  A/L 1.00x  distinct 7767872  rss MB 612 528  [45.4]
+LeanImmutableSyncQueueShippedInvs    w1 A    65.19  L    65.88  A/L 0.99x  distinct 2522269  rss MB 658 663  [65.9]
+LeanBarrierLeaseSameBytesVerified    w1 A    61.86  L    61.79  A/L 1.00x  distinct 2400030  rss MB 780 738  [61.8]
+geometric mean A/L at 1 workers: 1.006x over 4 models
+== Examples, interpreted, 4 workers
+SlushSmall           w4 A   0.743  L   0.752  A/L 0.99x  rss MB A 64 L 62   [0.75 0.73 0.75]
+EWD998PCal           w4 A   8.212  L   8.042  A/L 1.02x  rss MB A 59 L 57   [7.90 8.04 8.48]
+MCbtree              w4 A   1.057  L   1.086  A/L 0.97x  rss MB A 137 L 141   [1.15 1.09 1.04]
+CoffeeCan1000Beans   w4 A   2.869  L   2.850  A/L 1.01x  rss MB A 282 L 282   [2.85 2.82 2.85]
+MCBakery             w4 A   4.853  L   4.927  A/L 0.98x  rss MB A 241 L 241   [4.94 4.93 4.79]
+MCLamportMutex       w4 A   2.581  L   2.527  A/L 1.02x  rss MB A 89 L 100   [2.52 2.53 2.60]
+PaxosCommit          w4 A  15.099  L  15.070  A/L 1.00x  rss MB A 430 L 411   [15.02 15.07 15.27]
+geometric mean A/L at 4 workers: 1.000x over 7 models
+AB DONE

@@ -1,0 +1,18 @@
+# started on Mon Dec 14 03:05:30 2026
+
+
+ Performance counter stats for '/data/ab/L/fbin/FlintExtentsCommit -workers 192 -checkpoint 0 -metadir /data/md -config FlintExtentsCommit.cfg FlintExtents.tla':
+
+         351476.00 msec task-clock                       #  144.312 CPUs utilized          
+      929411915955      cycles                           #    2.644 GHz                    
+     2280402946284      instructions                     #    2.45  insn per cycle         
+        6845971182      cache-misses                                                       
+             26814      context-switches                 #   76.290 /sec                   
+            153894      page-faults                      #  437.851 /sec                   
+
+       2.435527193 seconds time elapsed
+
+     341.184149000 seconds user
+      10.116325000 seconds sys
+
+

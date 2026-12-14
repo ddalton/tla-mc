@@ -1,0 +1,16 @@
+== ten rounds: main (A) against the seen-set branch (L)
+FlintExtentsCommit                   A    2.72  L    2.16  A/L 1.26x  distinct   25819382  rss GB 4.7 4.8  busy 91% 88%  [A 2.73 2.69 2.72 2.73 2.76 2.78 2.69 2.72 2.71 2.69 | L 2.14 2.16 2.17 2.17 2.14 2.17 2.14 2.21 2.17 2.14]
+FlintTierSession                     A    1.05  L    0.78  A/L 1.35x  distinct   10698103  rss GB 3.0 3.0  busy 70% 56%  [A 1.10 1.08 1.03 1.04 1.06 1.06 1.05 1.05 1.05 1.04 | L 0.78 0.77 0.78 0.78 0.77 0.78 0.77 0.78 0.78 0.79]
+FlintReplicationBounceRaceFixed      A    1.07  L    0.93  A/L 1.14x  distinct    7767872  rss GB 2.6 2.7  busy 59% 52%  [A 1.07 1.07 1.06 1.06 1.07 1.09 1.05 1.06 1.04 1.07 | L 0.93 0.93 0.93 0.92 0.93 0.93 0.93 0.93 0.92 0.93]
+geometric mean A/L at 192 workers: 1.248x over 3 models; lowest 1.14x, highest 1.35x
+== ten rounds: the seen-set branch (L) against the perf commits on it (PL)
+FlintExtentsCommit                   L    2.18  PL    2.12  L/PL 1.03x  distinct   25819382  rss GB 4.8 4.7  busy 88% 87%  [L 2.17 2.19 2.16 2.18 2.18 2.19 2.21 2.16 2.17 2.20 | PL 2.29 2.16 2.08 2.24 2.08 2.11 2.19 2.10 2.07 2.13]
+FlintTierSession                     L    0.78  PL    0.75  L/PL 1.04x  distinct   10698103  rss GB 3.0 3.1  busy 56% 54%  [L 0.78 0.79 0.78 0.77 0.78 0.78 0.78 0.79 0.77 0.78 | PL 0.75 0.74 0.75 0.73 0.77 0.74 0.74 0.74 0.75 0.75]
+FlintReplicationBounceRaceFixed      L    0.93  PL    0.89  L/PL 1.05x  distinct    7767872  rss GB 2.7 2.6  busy 52% 49%  [L 0.93 0.93 0.94 0.93 0.93 0.93 0.92 0.93 0.93 0.94 | PL 0.88 0.90 0.91 0.88 0.88 0.89 0.89 0.89 0.88 0.88]
+geometric mean L/PL at 192 workers: 1.040x over 3 models; lowest 1.03x, highest 1.05x
+== ten rounds: main (A) against the perf commits on the seen-set branch (PL)
+FlintExtentsCommit                   A    2.73  PL    2.09  A/PL 1.31x  distinct   25819382  rss GB 4.8 4.8  busy 92% 88%  [A 2.85 2.70 2.74 2.74 2.73 2.75 2.72 2.76 2.70 2.70 | PL 2.27 2.18 2.15 2.08 2.04 2.06 1.98 2.00 2.11 2.11]
+FlintTierSession                     A    1.06  PL    0.75  A/PL 1.41x  distinct   10698103  rss GB 3.0 3.1  busy 70% 54%  [A 1.09 1.07 1.08 1.06 1.05 1.06 1.04 1.04 1.02 1.08 | PL 0.75 0.75 0.75 0.75 0.75 0.74 0.73 0.75 0.75 0.75]
+FlintReplicationBounceRaceFixed      A    1.05  PL    0.89  A/PL 1.19x  distinct    7767872  rss GB 2.7 2.6  busy 59% 49%  [A 1.05 1.05 1.05 1.05 1.05 1.06 1.09 1.07 1.07 1.04 | PL 0.89 0.89 0.88 0.90 0.88 0.88 0.89 0.88 0.90 0.88]
+geometric mean A/PL at 192 workers: 1.299x over 3 models; lowest 1.19x, highest 1.41x
+FOLLOW DONE 02:51:52
