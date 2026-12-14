@@ -394,12 +394,13 @@ TLC's layout (`store.rs`):
   shards). A lookup or an insert takes **no lock**: it reads the shard's
   table, and an insert claims an empty slot by compare-and-swap, so the
   workers that meet in a shard do not wait for each other or pass a lock's
-  cache line between them. What a worker writes for each operation is a
-  counter of its own. The tables grow, and spill, in a *round*: the worker
-  that finds them three quarters full shuts a gate, waits for the
-  operations under way, and rebuilds the shards together with every worker
-  that arrives at the gate meanwhile (`FpSet` in `store.rs` has the
-  argument for why this is sound);
+  cache line between them. What a worker writes to use the set is a
+  counter of its own, once for each block of states it expands (between
+  two states it only reads the gate below). The tables grow, and spill,
+  in a *round*: the worker that finds them three quarters full shuts a
+  gate, waits for the operations under way, and rebuilds the shards
+  together with every worker that arrives at the gate meanwhile (`FpSet`
+  in `store.rs` has the argument for why this is sound);
 - it is in memory up to `-fpmem` (default 1024 MB): a table doubles until
   its next size would pass its share, and then grows to that share
   exactly, its slots indexed by a multiply-shift of the key remixed (to

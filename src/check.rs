@@ -227,7 +227,7 @@ impl<'p> Checker<'p> {
     fn expand(
         &self,
         st: &[Value],
-        seen: &FpSet,
+        seen: &mut store::Access<'_>,
         bufs: &mut Bufs,
         hv: &mut Vec<u64>,
         hs: &mut Vec<u64>,
@@ -693,7 +693,13 @@ impl<'p> Checker<'p> {
                         // On a cluster, `claimed` instead: a successor found
                         // here before (below) that its owner, the node given,
                         // has answered is new (the other arguments unused)
-                        let mut handle = |pidx: u64, st: &[Value], claimed: Option<(usize, crate::cluster::Pending)>| -> Option<Failure> {
+                        // this worker's way into the seen set. On one machine it
+                        // is held for a block of states at a time (below); on a
+                        // cluster only while a state's successors are computed,
+                        // as what follows may wait for another node
+                        let mut acc = seen.access();
+                        let cluster = self.net.is_some();
+                        let mut handle = |pidx: u64, st: &[Value], claimed: Option<(usize, crate::cluster::Pending)>, acc: &mut store::Access<'_>| -> Option<Failure> {
                             if let Some((to, c)) = claimed {
                                 // the rest of what a new successor found here
                                 // goes through (below); then to its owner's queue
@@ -717,7 +723,14 @@ impl<'p> Checker<'p> {
                                 };
                             }
                             succ.clear();
-                            let (pfp, n) = match self.expand(st, seen, &mut bufs, &mut hv, &mut hs, &mut sc, &mut succ) {
+                            if cluster {
+                                acc.hold();
+                            }
+                            let expanded = self.expand(st, acc, &mut bufs, &mut hv, &mut hs, &mut sc, &mut succ);
+                            if cluster {
+                                acc.release();
+                            }
+                            let (pfp, n) = match expanded {
                                 Ok(r) => r,
                                 Err(e) => return Some(Failure::Eval(e, Some(pidx))),
                             };
@@ -781,7 +794,7 @@ impl<'p> Checker<'p> {
                                         continue;
                                     }
                                 }
-                                match if done == 2 { Ok(true) } else { seen.insert(fp) } {
+                                match if done == 2 { Ok(true) } else { acc.insert(fp) } {
                                     Ok(true) => {}
                                     Ok(false) => continue,
                                     Err(e) => return Some(Failure::Eval(e, None)),
@@ -846,7 +859,7 @@ impl<'p> Checker<'p> {
                                         break 'outer;
                                     }
                                     for c in claimed.drain(..) {
-                                        if let Some(f) = handle(0, &[], Some(c)) {
+                                        if let Some(f) = handle(0, &[], Some(c), &mut acc) {
                                             fail(f);
                                             break 'outer;
                                         }
@@ -875,12 +888,17 @@ impl<'p> Checker<'p> {
                                     fail(Failure::Eval(e, None));
                                     break;
                                 }
+                                if !cluster {
+                                    acc.hold();
+                                }
                                 for (pidx, st) in decoded.drain(..) {
-                                    if let Some(f) = handle(pidx, &st, None) {
+                                    acc.poll();
+                                    if let Some(f) = handle(pidx, &st, None, &mut acc) {
                                         fail(f);
                                         break 'outer;
                                     }
                                 }
+                                acc.release();
                                 continue;
                             }
                             let b = blk_cursor.fetch_add(1, Ordering::Relaxed);
@@ -892,13 +910,20 @@ impl<'p> Checker<'p> {
                                 fail(Failure::Eval(e, None));
                                 break;
                             }
+                            if !cluster {
+                                acc.hold();
+                            }
                             for (pidx, st) in decoded.drain(..) {
-                                if let Some(f) = handle(pidx, &st, None) {
+                                acc.poll();
+                                if let Some(f) = handle(pidx, &st, None, &mut acc) {
                                     fail(f);
                                     break 'outer;
                                 }
                             }
+                            acc.release();
                         }
+                        // (a failure leaves the loop with the block's hold)
+                        acc.release();
                         if let Some(net) = &self.net {
                             // the rest of the keys to ask about, and every answer;
                             // what is new goes to its owner. Then this worker is
@@ -909,7 +934,7 @@ impl<'p> Checker<'p> {
                                     fail(Failure::Eval(e, None));
                                 }
                                 for c in claimed.drain(..) {
-                                    if let Some(f) = handle(0, &[], Some(c)) {
+                                    if let Some(f) = handle(0, &[], Some(c), &mut acc) {
                                         fail(f);
                                         break;
                                     }

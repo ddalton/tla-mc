@@ -328,8 +328,9 @@ impl Job {
 /// nor pass a lock's cache line between them. (With a mutex a shard, at 192
 /// workers a fifth of FlintReplicationBounceRaceFixed's CPU time was in
 /// `contains` and `insert`, and sixteen times the shards made
-/// FlintExtentsCommit 8% faster: 2026-12-13.) What a thread writes for each
-/// operation is its own `Slot`.
+/// FlintExtentsCommit 8% faster: 2026-12-13.) What a thread writes to start
+/// an operation is its own `Slot`, and a worker starts one for a block of
+/// states, not for each lookup (`Access`).
 ///
 /// What cannot be done under other threads' feet is done in a round: the
 /// tables growing, or their fingerprints going to disk at the budget.
@@ -380,6 +381,113 @@ impl Drop for Op<'_> {
     #[inline]
     fn drop(&mut self) {
         self.0.active.fetch_sub(1, Ordering::Release);
+    }
+}
+
+/// What `FpSet::put` did.
+enum Put {
+    /// nothing: the fingerprint was there
+    Was,
+    New,
+    /// put, and the tables are due a round (the round the caller saw)
+    NewAndFull(u64),
+    /// not put: no slot is left before a round
+    NoRoom(u64),
+}
+
+/// A thread's way into the set for a run of operations.
+///
+/// Starting an operation costs more than the operation: the thread raises
+/// its counter and then reads the gate, and for the round to be sure of
+/// seeing one or the other the two must be sequentially consistent, which
+/// on ARM makes the core wait for every write it still has pending. Once
+/// for each lookup, that step was 7% of FlintTierSession's CPU time at 192
+/// workers, and half of it with other changes on top (2026-12-14).
+///
+/// So a worker holds its way in for a block of states: `hold`, then any
+/// number of `contains` and `insert` at no such cost, then `release`. While
+/// it is held no round begins, so between two states the worker calls
+/// `poll`, a plain read of the gate, and stands aside for a round that is
+/// waiting. An `insert` that finds the tables full stands aside too, runs
+/// the round, and takes the hold back.
+///
+/// Not held, each `contains` and `insert` is an operation of its own, as
+/// `FpSet`'s are.
+///
+/// A thread that holds one uses the set through it alone (another way in,
+/// or `FpSet::len`, would wait for a round that waits for the hold), and
+/// does not keep the hold while it waits for another thread.
+pub struct Access<'a> {
+    fps: &'a FpSet,
+    op: Option<Op<'a>>,
+}
+
+impl Access<'_> {
+    #[inline]
+    pub fn hold(&mut self) {
+        if self.op.is_none() {
+            self.op = Some(self.fps.enter());
+        }
+    }
+
+    #[inline]
+    pub fn release(&mut self) {
+        self.op = None;
+    }
+
+    /// Between two states: if a round is waiting, let it begin.
+    #[inline]
+    pub fn poll(&mut self) {
+        if self.op.is_some() && self.fps.gate.0.on.load(Ordering::Relaxed) {
+            self.release();
+            self.hold();
+        }
+    }
+
+    #[inline]
+    pub fn contains(&mut self, fp: u64) -> R<bool> {
+        let held = self.op.is_some();
+        self.hold();
+        let r = self.fps.has(self.op.as_ref().unwrap(), fp.max(1));
+        if !held {
+            self.release();
+        }
+        r
+    }
+
+    /// true if fp was new
+    #[inline]
+    pub fn insert(&mut self, fp: u64) -> R<bool> {
+        let fp = fp.max(1);
+        let held = self.op.is_some();
+        let r = loop {
+            self.hold();
+            let round = match self.fps.put(self.op.as_ref().unwrap(), fp) {
+                Ok(Put::Was) => break Ok(false),
+                Ok(Put::New) => break Ok(true),
+                Ok(Put::NewAndFull(round)) => Ok((true, round)),
+                Ok(Put::NoRoom(round)) => Ok((false, round)),
+                Err(e) => Err(e),
+            };
+            let (done, round) = match round {
+                Ok(x) => x,
+                Err(e) => break Err(e),
+            };
+            // a round, from outside any operation
+            self.release();
+            if let Err(e) = self.fps.make_room(round) {
+                break Err(e);
+            }
+            if done {
+                break Ok(true);
+            }
+        };
+        if held {
+            self.hold();
+        } else {
+            self.release();
+        }
+        r
     }
 }
 
@@ -450,59 +558,63 @@ impl FpSet {
         unsafe { (&**sh.mem.get(), &*sh.run.get()) }
     }
 
+    /// `fp`, already folded, for a caller inside an operation.
+    #[inline]
+    fn has(&self, op: &Op<'_>, fp: u64) -> R<bool> {
+        let (t, run) = self.read(self.shard(fp), op);
+        Ok(matches!(find(t, fp), Find::There) || run.contains(fp)?)
+    }
+
+    /// Put `fp`, already folded, for a caller inside an operation. A round
+    /// it asks for is the caller's to run (`make_room`), once it has left
+    /// the operation.
+    #[inline]
+    fn put(&self, op: &Op<'_>, fp: u64) -> R<Put> {
+        let (t, run) = self.read(self.shard(fp), op);
+        let round = self.gate.0.rounds.load(Ordering::Relaxed);
+        let put = match find(t, fp) {
+            Find::There => return Ok(Put::Was),
+            Find::Empty(i) => {
+                if run.contains(fp)? {
+                    return Ok(Put::Was);
+                }
+                claim(t, fp, i)
+            }
+            Find::Full => {
+                if run.contains(fp)? {
+                    return Ok(Put::Was);
+                }
+                None
+            }
+        };
+        Ok(match put {
+            Some(false) => Put::Was,
+            Some(true) => {
+                let n = op.0.added.fetch_add(1, Ordering::Relaxed) + 1;
+                let full = n % FLUSH == 0 && {
+                    let est = self.mem_est.0.fetch_add(FLUSH, Ordering::Relaxed) + FLUSH;
+                    est * 4 > (SHARDS * t.len()) as u64 * 3
+                };
+                if full { Put::NewAndFull(round) } else { Put::New }
+            }
+            // not one slot left in this shard's table (the estimate lags,
+            // and a small table can fill ahead of the others)
+            None => Put::NoRoom(round),
+        })
+    }
+
     /// true if fp was new
     pub fn insert(&self, fp: u64) -> R<bool> {
-        let fp = fp.max(1);
-        let sh = self.shard(fp);
-        loop {
-            let op = self.enter();
-            let (t, run) = self.read(sh, &op);
-            let round = self.gate.0.rounds.load(Ordering::Relaxed);
-            let put = match find(t, fp) {
-                Find::There => return Ok(false),
-                Find::Empty(i) => {
-                    if run.contains(fp)? {
-                        return Ok(false);
-                    }
-                    claim(t, fp, i)
-                }
-                Find::Full => {
-                    if run.contains(fp)? {
-                        return Ok(false);
-                    }
-                    None
-                }
-            };
-            match put {
-                Some(false) => return Ok(false),
-                Some(true) => {
-                    let n = op.0.added.fetch_add(1, Ordering::Relaxed) + 1;
-                    let full = n % FLUSH == 0 && {
-                        let est = self.mem_est.0.fetch_add(FLUSH, Ordering::Relaxed) + FLUSH;
-                        est * 4 > (SHARDS * t.len()) as u64 * 3
-                    };
-                    drop(op);
-                    if full {
-                        self.make_room(round)?;
-                    }
-                    return Ok(true);
-                }
-                // not one slot left in this shard's table (the estimate
-                // lags, and a small table can fill ahead of the others)
-                None => {
-                    drop(op);
-                    self.make_room(round)?;
-                }
-            }
-        }
+        self.access().insert(fp)
     }
 
     pub fn contains(&self, fp: u64) -> R<bool> {
-        let fp = fp.max(1);
-        let sh = self.shard(fp);
-        let op = self.enter();
-        let (t, run) = self.read(sh, &op);
-        Ok(matches!(find(t, fp), Find::There) || run.contains(fp)?)
+        self.access().contains(fp)
+    }
+
+    /// A thread's way into the set for a run of operations (`Access`).
+    pub fn access(&self) -> Access<'_> {
+        Access { fps: self, op: None }
     }
 
     pub fn len(&self) -> usize {
@@ -1625,23 +1737,35 @@ mod tests {
     }
 
     /// Every thread puts every key, each from its own place in the list:
-    /// how many of the puts were told the key was new.
-    fn put_from_threads(fps: &FpSet, ks: &[u64], threads: usize) -> u64 {
+    /// how many of the puts were told the key was new. `block` 0: each put
+    /// an operation of its own. Otherwise as a worker does it: the thread's
+    /// access held for `block` keys at a time, a poll between two keys. Odd
+    /// threads use `FpSet`'s own calls when `mixed`.
+    fn put_from_threads(fps: &FpSet, ks: &[u64], threads: usize, block: usize, mixed: bool) -> u64 {
         let new = AtomicU64::new(0);
         std::thread::scope(|s| {
             for t in 0..threads {
                 let new = &new;
                 s.spawn(move || {
                     let from = ks.len() / threads * t;
+                    let block = if mixed && t % 2 == 1 { 0 } else { block };
+                    let mut acc = fps.access();
                     let mut mine = 0;
                     for i in 0..ks.len() {
-                        let k = ks[(from + i) % ks.len()];
-                        if fps.insert(k).unwrap() {
-                            mine += 1;
-                        } else {
-                            assert!(fps.contains(k).unwrap());
+                        if block > 0 {
+                            if i % block == 0 {
+                                acc.release();
+                                acc.hold();
+                            } else {
+                                acc.poll();
+                            }
                         }
+                        let k = ks[(from + i) % ks.len()];
+                        let (put, there) = if block > 0 { (acc.insert(k).unwrap(), acc.contains(k).unwrap()) } else { (fps.insert(k).unwrap(), fps.contains(k).unwrap()) };
+                        assert!(there);
+                        mine += put as u64;
                     }
+                    acc.release();
                     new.fetch_add(mine, Ordering::Relaxed);
                 });
             }
@@ -1652,34 +1776,63 @@ mod tests {
     #[test]
     fn threads_putting_the_same_keys_find_each_new_once_while_the_tables_grow() {
         // tables of 16 slots a shard, 1,600,000 keys from eight threads:
-        // the tables double eight times under them
-        let fps = FpSet::sized(16, usize::MAX / 2, PathBuf::new());
+        // the tables double eight times under them. Each put an operation
+        // of its own; then every thread holding its access for 256 keys at
+        // a time, as a worker does; then half of them each way
         let ks = keys(1_600_000);
-        assert_eq!(put_from_threads(&fps, &ks, 8), ks.len() as u64);
-        assert_eq!(fps.len(), ks.len());
-        assert_eq!(table_len(&fps), 4096);
-        assert_eq!(fps.spills.load(Ordering::Relaxed), 0);
-        assert!(ks.iter().all(|&k| fps.contains(k).unwrap() && !fps.insert(k).unwrap()));
-        assert!(!fps.contains(0x1234_5678_9ABC_DEF0).unwrap());
-        assert_eq!(fps.len(), ks.len());
+        for (block, mixed) in [(0, false), (256, false), (256, true)] {
+            let fps = FpSet::sized(16, usize::MAX / 2, PathBuf::new());
+            assert_eq!(put_from_threads(&fps, &ks, 8, block, mixed), ks.len() as u64);
+            assert_eq!(fps.len(), ks.len());
+            assert_eq!(table_len(&fps), 4096);
+            assert_eq!(fps.spills.load(Ordering::Relaxed), 0);
+            assert!(ks.iter().all(|&k| fps.contains(k).unwrap() && !fps.insert(k).unwrap()));
+            assert!(!fps.contains(0x1234_5678_9ABC_DEF0).unwrap());
+            assert_eq!(fps.len(), ks.len());
+        }
     }
 
     #[test]
     fn threads_putting_the_same_keys_find_each_new_once_while_the_tables_spill() {
         // a budget of 64 slots a shard: nothing grows, and the tables go to
-        // their files each time they are three quarters full, five times
-        let dir = test_dir("spill");
-        let fps = FpSet::sized(64, 64, dir.clone());
+        // their files each time they are three quarters full, five times;
+        // the threads hold their access for 256 keys at a time, or half do
         let ks = keys(250_000);
-        assert_eq!(put_from_threads(&fps, &ks, 6), ks.len() as u64);
-        assert_eq!(fps.len(), ks.len());
-        assert_eq!(table_len(&fps), 64);
-        assert!(fps.spills.load(Ordering::Relaxed) >= 4 * SHARDS as u64);
-        assert!(ks.iter().all(|&k| fps.contains(k).unwrap() && !fps.insert(k).unwrap()));
-        assert!(!fps.contains(0x1234_5678_9ABC_DEF0).unwrap());
-        assert_eq!(fps.len(), ks.len());
-        drop(fps);
-        let _ = fs::remove_dir_all(&dir);
+        for mixed in [false, true] {
+            let dir = test_dir(if mixed { "spill-mixed" } else { "spill" });
+            let fps = FpSet::sized(64, 64, dir.clone());
+            assert_eq!(put_from_threads(&fps, &ks, 6, 256, mixed), ks.len() as u64);
+            assert_eq!(fps.len(), ks.len());
+            assert_eq!(table_len(&fps), 64);
+            assert!(fps.spills.load(Ordering::Relaxed) >= 4 * SHARDS as u64);
+            assert!(ks.iter().all(|&k| fps.contains(k).unwrap() && !fps.insert(k).unwrap()));
+            assert!(!fps.contains(0x1234_5678_9ABC_DEF0).unwrap());
+            assert_eq!(fps.len(), ks.len());
+            drop(fps);
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn an_access_held_or_not_gives_the_same_answers() {
+        let fps = FpSet::default();
+        let ks = keys(3000);
+        let mut acc = fps.access();
+        // not held: each call by itself
+        assert!(ks[..1000].iter().all(|&k| !acc.contains(k).unwrap() && acc.insert(k).unwrap() && acc.contains(k).unwrap()));
+        acc.hold();
+        acc.hold();
+        assert!(ks[..1000].iter().all(|&k| acc.contains(k).unwrap() && !acc.insert(k).unwrap()));
+        assert!(ks[1000..].iter().all(|&k| !acc.contains(k).unwrap() && acc.insert(k).unwrap()));
+        acc.poll();
+        // a fingerprint of 0 is kept as 1
+        assert!(acc.insert(0).unwrap() && acc.contains(1).unwrap() && !acc.insert(1).unwrap());
+        acc.release();
+        acc.release();
+        // released, the set is free for a round and for its length
+        assert_eq!(fps.len(), 3001);
+        drop(acc);
+        assert!(ks.iter().all(|&k| fps.contains(k).unwrap()));
     }
 
     #[test]
@@ -1710,7 +1863,7 @@ mod tests {
         let (dir, ck, dir2) = (test_dir("save"), test_dir("save-ckpt"), test_dir("save-load"));
         let fps = FpSet::sized(64, 64, dir.clone());
         let ks = keys(120_000);
-        assert_eq!(put_from_threads(&fps, &ks, 4), ks.len() as u64);
+        assert_eq!(put_from_threads(&fps, &ks, 4, 0, false), ks.len() as u64);
         let spills = fps.spills.load(Ordering::Relaxed);
         assert!(spills >= SHARDS as u64);
         fs::create_dir_all(&ck).unwrap();
