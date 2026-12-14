@@ -1,0 +1,19 @@
+# started on Sun Dec 13 22:58:47 2026
+
+
+ Performance counter stats for '/data/ab/A/fbin/LeanBarrierLeaseOrphanConverges -workers 192 -checkpoint 0 -metadir /data/md -config LeanBarrierLeaseOrphanConverges.cfg LeanSubtree.tla':
+
+        3729866.49 msec task-clock                       #  149.557 CPUs utilized          
+     9521004003639      cycles                           #    2.553 GHz                    
+     5667614206386      instructions                     #    0.60  insn per cycle         
+       35565612594      cache-misses                     #    1.649 % of all cache refs    
+     2156540774278      cache-references                 #  578.182 M/sec                  
+           2114969      page-faults                      #  567.036 /sec                   
+             70375      context-switches                 #   18.868 /sec                   
+
+      24.939395303 seconds time elapsed
+
+    3038.693570000 seconds user
+     686.979722000 seconds sys
+
+

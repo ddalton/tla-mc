@@ -1,0 +1,40 @@
+ForgeSync                            A   32.83  B   31.20  A/B 1.05x  distinct   89146934  rss GB 9.7 9.6  busy 98% 97%  [A 32.83 32.83 32.84 | B 31.20 31.27 30.94]
+LeanCoreHoldsSmall                   A    8.29  B    6.50  A/B 1.28x  distinct   49042820  rss GB 13.7 13.6  busy 95% 94%  [A 8.34 8.16 8.29 | B 6.50 6.47 6.51]
+ForgeSyncCode                        A   11.45  B   11.09  A/B 1.03x  distinct   30277694  rss GB 5.1 5.2  busy 94% 93%  [A 11.45 11.46 11.44 | B 11.10 11.09 11.04]
+FlintExtentsCommit                   A    2.69  B    2.69  A/B 1.00x  distinct   25819382  rss GB 4.6 4.6  busy 92% 91%  [A 2.72 2.64 2.69 | B 2.70 2.69 2.66]
+LeanRemovalCrashHolds                A    5.60  B    4.92  A/B 1.14x  distinct   20384119  rss GB 15.6 15.7  busy 94% 93%  [A 5.58 5.60 5.61 | B 4.92 4.89 4.92]
+LeanImmutableHolds                   A    5.70  B    5.00  A/B 1.14x  distinct   17580288  rss GB 11.6 11.4  busy 92% 90%  [A 5.67 5.70 5.71 | B 5.00 5.06 4.97]
+LeanBarrierLeaseOrphanConverges      A   20.53  B   24.20  A/B 0.85x  distinct   10398809  rss GB 6.7 7.3  busy 92% 91%  [A 24.98 20.53 20.03 | B 24.20 19.77 24.42]
+LeanRefineProbe                      A   19.20  B   11.13  A/B 1.72x  distinct    1965383  rss GB 3.6 4.2  busy 90% 89%  [A 18.65 19.20 20.66 | B 11.14 11.13 11.08]
+LeanBarrierLeaseCollectorOff         A    4.18  B    3.85  A/B 1.09x  distinct   13044150  rss GB 9.2 9.2  busy 88% 87%  [A 4.20 4.14 4.18 | B 3.82 3.85 3.88]
+LeanImmutableHitlOverAny             A    4.23  B    3.67  A/B 1.15x  distinct   10930849  rss GB 9.3 9.2  busy 89% 88%  [A 4.17 4.23 4.23 | B 3.74 3.65 3.67]
+LeanBarrierLeaseInboxSnapshot        A    3.42  B    3.09  A/B 1.11x  distinct   10232060  rss GB 8.6 8.7  busy 87% 86%  [A 3.44 3.42 3.42 | B 3.09 3.15 3.08]
+LeanBarrierLeaseImplHolds            A    3.10  B    2.79  A/B 1.11x  distinct    9168100  rss GB 8.5 8.5  busy 87% 85%  [A 3.10 3.09 3.11 | B 2.81 2.79 2.79]
+LeanBarrierLeaseImplThreeWriters     A    3.06  B    2.62  A/B 1.17x  distinct    7652617  rss GB 7.3 7.3  busy 84% 82%  [A 3.06 3.04 3.06 | B 2.62 2.62 2.62]
+LeanBarrierLeaseHolds                A    2.33  B    2.17  A/B 1.07x  distinct    6713334  rss GB 7.0 7.1  busy 83% 82%  [A 2.34 2.31 2.33 | B 2.17 2.17 2.15]
+FlintTierSession                     A    1.04  B    1.05  A/B 0.99x  distinct   10698103  rss GB 3.0 2.8  busy 69% 70%  [A 1.04 1.00 1.04 | B 1.05 1.05 1.02]
+FlintReplicationBounceRaceFixed      A    1.06  B    1.12  A/B 0.95x  distinct    7767872  rss GB 2.6 2.5  busy 60% 62%  [A 1.08 1.06 1.06 | B 1.12 1.17 1.10]
+FlintReplicationBounce               A    4.06  B    4.02  A/B 1.01x  distinct    1822000  rss GB 1.7 1.8  busy 67% 68%  [A 4.03 4.21 4.06 | B 4.02 4.02 3.97]
+LeanImmutableSyncQueueShippedInvs    A    1.33  B    1.19  A/B 1.11x  distinct    2522269  rss GB 3.4 3.4  busy 56% 51%  [A 1.33 1.33 1.32 | B 1.19 1.19 1.19]
+LeanBarrierLeaseSameBytesVerified    A    1.09  B    1.01  A/B 1.08x  distinct    2400030  rss GB 4.2 4.1  busy 62% 59%  [A 1.10 1.09 1.09 | B 1.01 1.01 1.02]
+geometric mean A/B at 192 workers: 1.097x over 19 models; lowest 0.85x, highest 1.72x
+LeanImmutablePendingAdoptionDropped  A   18.32s  11.70M gen/s   B   15.48s  14.85M gen/s   A/B 1.27x (by rate)  distinct [64843099, 65626104, 66734501] [69551134, 70518136, 75036462]  rss GB 77.8 78.0
+LeanImmutableRenameHolds round 0: A reached level 19 (rss 194.03 GB, wall 69s), B level 20 (rss 205.14 GB, wall 86s)
+   level  12     1582904 states  done at A     1.6s  B     1.3s  A/B 1.17x   busy 97% 97%
+   level  13     3106833 states  done at A     3.1s  B     2.6s  A/B 1.18x   busy 98% 98%
+   level  14     5746629 states  done at A     5.7s  B     4.9s  A/B 1.17x   busy 99% 99%
+   level  15    10035398 states  done at A    10.3s  B     8.8s  A/B 1.18x   busy 99% 99%
+   level  16    16484758 states  done at A    17.7s  B    15.0s  A/B 1.18x   busy 100% 100%
+   level  17    25444273 states  done at A    28.6s  B    24.3s  A/B 1.18x   busy 100% 100%
+   level  18    37130170 states  done at A    44.1s  B    37.8s  A/B 1.17x   busy 100% 100%
+   level  19    51632865 states  done at A    66.0s  B    57.7s  A/B 1.14x   busy 100% 100%
+LeanImmutableRenameHolds round 1: A reached level 19 (rss 194.0 GB, wall 70s), B level 20 (rss 205.07 GB, wall 84s)
+   level  12     1582904 states  done at A     1.6s  B     1.3s  A/B 1.20x   busy 96% 96%
+   level  13     3106833 states  done at A     3.1s  B     2.6s  A/B 1.21x   busy 98% 98%
+   level  14     5746629 states  done at A     5.8s  B     4.8s  A/B 1.21x   busy 99% 99%
+   level  15    10035398 states  done at A    10.6s  B     8.7s  A/B 1.21x   busy 99% 99%
+   level  16    16484758 states  done at A    18.2s  B    14.9s  A/B 1.22x   busy 100% 100%
+   level  17    25444273 states  done at A    29.4s  B    24.0s  A/B 1.22x   busy 100% 100%
+   level  18    37130170 states  done at A    45.2s  B    37.2s  A/B 1.21x   busy 100% 100%
+   level  19    51632865 states  done at A    67.3s  B    56.4s  A/B 1.19x   busy 100% 100%
+ALL DONE 22:48:30

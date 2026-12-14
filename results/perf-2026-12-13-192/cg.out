@@ -1,0 +1,33 @@
+== A
+53137 samples
+  59.06%  kernel/other: finish_task_switch.isra.0    under ?
+   4.71%  contended mutex                            under <tla_mc::store::FpSet>::contains
+   2.81%  kernel/other: el0_svc                      under ?
+   1.83%  kernel/other: start_thread                 under ?
+   1.78%  kernel/other: perf_iterate_ctx             under ?
+   1.42%  kernel/other: fpsimd_load_state            under ?
+   1.18%  kernel/other: __GI___ctype_init            under ?
+   1.12%  kernel/other: exit_to_user_mode_loop       under ?
+   0.98%  kernel/other: __GI___clone                 under ?
+   0.62%  contended mutex                            under ?
+   0.51%  kernel/other: task_fpsimd_load             under ?
+   0.48%  contended mutex                            under <tla_mc::store::FpSet>::insert
+   0.37%  contended mutex                            under <tla_mc::store::LevelWriter>::push
+   0.34%  kernel/other: invoke_syscall               under ?
+== B
+55370 samples
+  57.03%  kernel/other: finish_task_switch.isra.0    under ?
+   6.79%  contended mutex                            under <tla_mc::store::FpSet>::contains
+   2.69%  kernel/other: el0_svc                      under ?
+   1.72%  kernel/other: start_thread                 under ?
+   1.70%  kernel/other: fpsimd_load_state            under ?
+   1.68%  kernel/other: perf_iterate_ctx             under ?
+   1.24%  kernel/other: __GI___ctype_init            under ?
+   0.98%  kernel/other: __GI___clone                 under ?
+   0.88%  contended mutex                            under ?
+   0.68%  contended mutex                            under <tla_mc::store::FpSet>::insert
+   0.62%  kernel/other: exit_to_user_mode_loop       under ?
+   0.47%  kernel/other: task_fpsimd_load             under ?
+   0.42%  kernel/other: fpsimd_bind_task_to_cpu      under ?
+   0.29%  kernel/other: invoke_syscall               under ?
+CG DONE 23:02:59

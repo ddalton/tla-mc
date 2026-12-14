@@ -1,0 +1,9 @@
+LeanImmutableRenameHolds round 0: A reached level 18 (rss 158.61 GB, wall 45s), B level 18 (rss 158.87 GB, wall 38s)
+   level  12     1582904 states  done at A     1.6s  B     1.3s  A/B 1.21x   busy 97% 96%
+   level  13     3106833 states  done at A     3.1s  B     2.6s  A/B 1.22x   busy 98% 98%
+   level  14     5746629 states  done at A     5.9s  B     4.8s  A/B 1.22x   busy 99% 99%
+   level  15    10035398 states  done at A    10.5s  B     8.7s  A/B 1.21x   busy 99% 99%
+   level  16    16484758 states  done at A    18.0s  B    14.8s  A/B 1.21x   busy 100% 100%
+   level  17    25444273 states  done at A    29.0s  B    23.9s  A/B 1.22x   busy 100% 100%
+   level  18    37130170 states  done at A    44.7s  B    36.9s  A/B 1.21x   busy 100% 100%
+MEM DONE 23:01:54

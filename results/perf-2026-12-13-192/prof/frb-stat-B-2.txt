@@ -1,0 +1,19 @@
+# started on Sun Dec 13 22:58:32 2026
+
+
+ Performance counter stats for '/data/ab/B/fbin/FlintReplicationBounceRaceFixed -workers 192 -checkpoint 0 -metadir /data/md -config FlintReplicationBounceRaceFixed.cfg FlintReplication.tla':
+
+         121075.44 msec task-clock                       #   88.736 CPUs utilized          
+      274049582609      cycles                           #    2.263 GHz                    
+      493195313112      instructions                     #    1.80  insn per cycle         
+        2108461725      cache-misses                     #    1.110 % of all cache refs    
+      189963648394      cache-references                 #    1.569 G/sec                  
+             80499      page-faults                      #  664.866 /sec                   
+            187933      context-switches                 #    1.552 K/sec                  
+
+       1.364447838 seconds time elapsed
+
+     100.630587000 seconds user
+      19.932475000 seconds sys
+
+

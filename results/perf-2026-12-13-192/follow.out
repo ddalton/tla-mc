@@ -1,0 +1,12 @@
+FlintTierSession                     A    1.02  B    1.00  A/B 1.02x  distinct   10698103  rss GB 3.0 2.8  busy 69% 68%  [A 1.04 1.05 1.06 1.00 1.01 1.01 1.01 1.00 1.03 1.05 | B 1.01 0.99 1.02 1.03 1.02 1.00 0.98 1.01 0.99 0.99]
+FlintReplicationBounceRaceFixed      A    1.06  B    1.13  A/B 0.94x  distinct    7767872  rss GB 2.7 2.6  busy 59% 62%  [A 1.07 1.07 1.07 1.04 1.05 1.06 1.07 1.03 1.05 1.06 | B 1.12 1.14 1.09 1.14 1.16 1.15 1.13 1.10 1.12 1.14]
+geometric mean A/B at 192 workers: 0.976x over 2 models; lowest 0.94x, highest 1.02x
+LeanBarrierLeaseOrphanConverges      A   25.14  B   25.66  A/B 0.98x  distinct   10398809  rss GB 7.0 7.2  busy 88% 88%  [A 25.15 25.56 19.79 25.85 25.14 24.74 19.95 | B 25.66 26.01 21.45 25.72 26.03 23.99 25.64]
+geometric mean A/B at 192 workers: 0.980x over 1 models; lowest 0.98x, highest 0.98x
+== 48 workers
+LeanRefineProbe                      A   58.08  B   41.62  A/B 1.40x  distinct    1965383  rss GB 1.7 1.8  busy 94% 94%  [A 58.08 | B 41.62]
+geometric mean A/B at 48 workers: 1.395x over 1 models; lowest 1.40x, highest 1.40x
+== 96 workers
+LeanRefineProbe                      A   30.29  B   21.25  A/B 1.43x  distinct    1965383  rss GB 2.1 2.4  busy 92% 93%  [A 30.29 | B 21.25]
+geometric mean A/B at 96 workers: 1.426x over 1 models; lowest 1.43x, highest 1.43x
+FOLLOW DONE 22:57:25

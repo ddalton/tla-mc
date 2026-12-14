@@ -1,0 +1,8 @@
+== FlintReplicationBounceRaceFixed against the worker count
+w24 FlintReplicationBounceRaceFixed      A    3.63  B    3.24  A/B 1.12x  distinct    7767872  rss GB 0.9 0.9  busy 98% 98%  [A 3.63 3.63 3.62 3.63 3.63 | B 3.23 3.24 3.24 3.24 3.23]
+w24 geometric mean A/B at 24 workers: 1.120x over 1 models; lowest 1.12x, highest 1.12x
+w48 FlintReplicationBounceRaceFixed      A    1.92  B    1.75  A/B 1.10x  distinct    7767872  rss GB 1.1 1.1  busy 95% 95%  [A 1.92 1.92 1.92 1.92 1.93 | B 1.76 1.75 1.75 1.76 1.74]
+w48 geometric mean A/B at 48 workers: 1.098x over 1 models; lowest 1.10x, highest 1.10x
+w96 FlintReplicationBounceRaceFixed      A    1.18  B    1.15  A/B 1.03x  distinct    7767872  rss GB 1.6 1.6  busy 83% 82%  [A 1.17 1.19 1.17 1.20 1.18 | B 1.15 1.15 1.15 1.13 1.15]
+w96 geometric mean A/B at 96 workers: 1.031x over 1 models; lowest 1.03x, highest 1.03x
+PROF DONE 23:00:23

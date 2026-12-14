@@ -107,11 +107,10 @@ that. Not understood yet.
 
 ## Not measured
 
-- **More than 8 cores.** Each change keeps what it writes in a worker's own memory
-  (a function's hash in a value only that worker holds, the field hints and the
-  shared keys in its own copy of the constant pool), but that is the design, not a
-  measurement. The next step is main against the branch, compiled, at 192 workers
-  on a few of flint's larger models.
+- **More than 8 cores**, here. Each change keeps what it writes in a worker's own
+  memory (a function's hash in a value only that worker holds, the field hints and
+  the shared keys in its own copy of the constant pool). At 192 workers:
+  [`../perf-2026-12-13-192/`](../perf-2026-12-13-192/SUMMARY.md).
 - Runs longer than a minute, and anything that spills to disk.
 - The other Rust checkers, and TLC: its times are in
   [`../bench-examples-2026-12-12/`](../bench-examples-2026-12-12/SUMMARY.md), from
