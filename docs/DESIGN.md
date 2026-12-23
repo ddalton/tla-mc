@@ -33,7 +33,7 @@ CONSTRAINT, CHECK_DEADLOCK, SYMMETRY, VIEW, EXTENDS of sibling modules,
 counterexample traces, a disk-backed queue, and checkpoint/`-recover`.
 
 Temporal `PROPERTY`s in the shapes the gates use: `[][A]_v` (checked on
-every transition), `P ~> Q`, `[](P => <>Q)`, `<>[]P`, `[]<>P`, under
+every transition), `P ~> Q`, `[](P => <>Q)`, `([]P) => (<>Q)`, `<>[]P`, `[]<>P`, under
 `\A`, with `WF`/`SF` fairness from the spec (also `SpecLive == Spec /\
 Fairness`), and `ENABLED` in state predicates.
 

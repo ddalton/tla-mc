@@ -282,7 +282,7 @@ Earlier releases are in [`CHANGELOG.md`](CHANGELOG.md).
   `-lib`); Apalache.tla as Quint's TLA+ output uses it (`:=`; `ApaFoldSet`,
   `ApaFoldSeqLeft` and `Repeat` run as loops).
 - **Integers** are 64-bit, and an overflow is an error, as TLC's 32-bit one is.
-- **Temporal properties** in these shapes: `[][A]_v`, `P ~> Q`, `[](P => <>Q)`,
+- **Temporal properties** in these shapes: `[][A]_v`, `P ~> Q`, `[](P => <>Q)`, `([]P) => (<>Q)`,
   `<>P`, `[]<>P`, `<>[]P`, `IF c THEN A ELSE B`, conjunctions and `\A` of those,
   with `WF`/`SF` fairness.
 - **Not yet**: arbitrary temporal formulas (TLC builds a tableau for any formula),
