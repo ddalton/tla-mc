@@ -559,6 +559,34 @@ impl Compiler {
         }
     }
 
+    /// Does `a` contain a primed variable or `UNCHANGED` outside `ENABLED`?
+    /// Used to guard temporal shapes that compile their leaves as state predicates.
+    fn has_prime(&self, a: &Ast, sc: &[Entry], seen: &mut std::collections::HashSet<String>) -> bool {
+        match a {
+            // `ENABLED A` is a state predicate; primes inside `A` stay local to it.
+            Ast::Temporal("ENABLED", _) => false,
+            Ast::Prime(_) | Ast::Unchanged(_) => true,
+            Ast::Ident(n) | Ast::Apply(n, _) => {
+                let in_args = matches!(a, Ast::Apply(..))
+                    && children(a).into_iter().any(|x| self.has_prime(x, sc, seen));
+                if in_args {
+                    return true;
+                }
+                match Self::lookup(sc, n) {
+                    Some(Entry::Closure(d, cap)) => self.has_prime(&d.body, cap, seen),
+                    Some(Entry::LetOp(d, len)) => self.has_prime(&d.body, &sc[..*len], seen),
+                    Some(Entry::Lazy(_, _, id)) => self.let_acts.contains_key(id),
+                    Some(_) => false,
+                    None => {
+                        seen.insert(n.clone())
+                            && self.defs.get(n).is_some_and(|d| self.has_prime(&d.body, &[], seen))
+                    }
+                }
+            }
+            _ => children(a).into_iter().any(|x| self.has_prime(x, sc, seen)),
+        }
+    }
+
     /// `Spec == Init /\ [][Next]_vars /\ Fairness` -> (Init, Next).
     /// `Spec == Init /\ [][Next]_vars /\ Fairness` -> (Init, Next,
     /// the remaining temporal conjuncts: fairness).
@@ -619,8 +647,8 @@ impl Compiler {
         Ok(Some(Fairness { frame: self.next_slot, body: FairTree::And(v) }))
     }
 
-    /// Binds an operator's parameters to its arguments, for inlining a
-    /// temporal operator: the parameters become slots set before checking.
+    /// Only state-independent arguments can be bound before checking:
+    /// liveness instances are created with an empty state.
     fn bind_params(&mut self, d: &Rc<Def>, args: &[Ast], sc: &mut Vec<Entry>) -> R<(Box<[(u32, Expr)]>, Vec<Entry>)> {
         if d.params.len() != args.len() {
             return Err(format!("{} takes {} arguments", d.name, d.params.len()));
@@ -628,6 +656,14 @@ impl Compiler {
         let mut binds = Vec::new();
         let mut inner = Vec::new();
         for (p, a) in d.params.iter().zip(args) {
+            // The Init walk detects state variables; the Next walk detects
+            // primes and UNCHANGED. Expand these arguments in the caller's
+            // scope where the predicate is evaluated, not at instantiation.
+            if self.is_action_in(a, sc, true) || self.is_action_in(a, sc, false) {
+                let arg = Def { name: p.clone(), params: vec![], op_arity: vec![], body: a.clone() };
+                inner.push(Entry::Closure(Rc::new(arg), sc.clone()));
+                continue;
+            }
             let e = self.expr(a, sc, false)?;
             let s = self.slot();
             binds.push((s, e));
@@ -683,6 +719,21 @@ impl Compiler {
             Ast::If(c, t, e) if !self.is_temporal(c) => {
                 Ok(TProp::If(self.expr(c, sc, false)?, Box::new(self.temporal(t, sc)?), Box::new(self.temporal(e, sc)?)))
             }
+            // `([]P) => (<>Q)` is equivalent to `<>(P => Q)` when P, Q are state predicates.
+            Ast::Bin("=>", p, q) => match (&**p, &**q) {
+                (Ast::Temporal("[]", pv), Ast::Temporal("<>", qv))
+                    if !self.is_temporal(&pv[0])
+                        && !self.is_temporal(&qv[0])
+                        && !self.has_prime(&pv[0], sc, &mut Default::default())
+                        && !self.has_prime(&qv[0], sc, &mut Default::default()) =>
+                {
+                    Ok(TProp::Eventually(Expr::Implies(
+                        Box::new(self.expr(&pv[0], sc, false)?),
+                        Box::new(self.expr(&qv[0], sc, false)?),
+                    )))
+                }
+                _ => Err(format!("unsupported temporal formula {a:?}")),
+            },
             _ => Err(format!("unsupported temporal formula {a:?}")),
         }
     }
