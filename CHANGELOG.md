@@ -5,6 +5,16 @@ each release also passed the pull-request gate ([`gate/`](gate/README.md)): the
 tests, the gate's Examples models (114, and 117 from 0.4.0) and the 343 flint
 entries.
 
+**Unreleased**
+
+- Fixed: a state-dependent argument to a temporal operator (`Lead(p, q) == p ~> q`
+  used as `Lead(x = 0, y = 2)`, or `FairOf(v, act) == WF_v(act)` in the fairness)
+  stopped the run with an index out of bounds. It is now read in each state
+  ([#24](https://github.com/ddalton/tla-mc/pull/24)).
+- `([]P) => (<>Q)` is checked, for state predicates P and Q
+  ([#23](https://github.com/ddalton/tla-mc/issues/23),
+  [#24](https://github.com/ddalton/tla-mc/pull/24), by balbecplage).
+
 **0.4.3** (2026-12-14): the seen set holds what `-fpmem` allows and takes no
 lock; values keep their hashes and share their domains; on a cluster a node's
 workers bound the asks they hold unanswered
