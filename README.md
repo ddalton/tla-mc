@@ -258,16 +258,11 @@ its `bench.py` reruns it.
 
   A change that refuses a model it checked before, or checks one to another
   result, cannot merge.
-- **This release, 0.4.3**, passed that gate. The seen set holds what `-fpmem`
-  allows and takes no lock; values keep their hashes and share their domains; on
-  a cluster a node's workers bound the asks they hold unanswered. On 19 of
-  flint's models at 192 workers every count is 0.4.2's and the runs are 1.17×
-  faster (geometric mean); a model of 1.42 billion states takes 305 s for 407 s
-  at the same peak memory
-  ([`results/perf-2026-12-14-192/`](results/perf-2026-12-14-192/SUMMARY.md);
-  [#20](https://github.com/ddalton/tla-mc/pull/20),
-  [#21](https://github.com/ddalton/tla-mc/pull/21),
-  [#22](https://github.com/ddalton/tla-mc/pull/22)).
+- **This release, 0.4.4**, passed that gate. A temporal or fairness operator may
+  take a state-dependent argument, which stopped 0.4.3 with an index out of
+  bounds, and `([]P) => (<>Q)` is checked
+  ([#24](https://github.com/ddalton/tla-mc/pull/24)). The gate's Examples models
+  generate the same code as on 0.4.3, so the times above, measured on it, stand.
 
 Earlier releases are in [`CHANGELOG.md`](CHANGELOG.md).
 

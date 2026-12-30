@@ -5,15 +5,19 @@ each release also passed the pull-request gate ([`gate/`](gate/README.md)): the
 tests, the gate's Examples models (114, and 117 from 0.4.0) and the 343 flint
 entries.
 
-**Unreleased**
+**0.4.4** (2026-12-29): temporal operators take state-dependent arguments, and
+`([]P) => (<>Q)` is checked
+([#23](https://github.com/ddalton/tla-mc/issues/23),
+[#24](https://github.com/ddalton/tla-mc/pull/24), by balbecplage).
 
 - Fixed: a state-dependent argument to a temporal operator (`Lead(p, q) == p ~> q`
   used as `Lead(x = 0, y = 2)`, or `FairOf(v, act) == WF_v(act)` in the fairness)
-  stopped the run with an index out of bounds. It is now read in each state
-  ([#24](https://github.com/ddalton/tla-mc/pull/24)).
-- `([]P) => (<>Q)` is checked, for state predicates P and Q
-  ([#23](https://github.com/ddalton/tla-mc/issues/23),
-  [#24](https://github.com/ddalton/tla-mc/pull/24), by balbecplage).
+  stopped the run with an index out of bounds. It is now read in each state.
+- `([]P) => (<>Q)` is checked, for state predicates P and Q.
+- Against TLC, the same verdict on 400 random specs of that shape, and on 110
+  combinations of a property and a fairness.
+- The gate's 117 Examples models generate the same code as on 0.4.3; on six of
+  them, interpreted, the speed and the peak memory are the same.
 
 **0.4.3** (2026-12-14): the seen set holds what `-fpmem` allows and takes no
 lock; values keep their hashes and share their domains; on a cluster a node's
